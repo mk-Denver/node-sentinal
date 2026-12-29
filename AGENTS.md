@@ -18,7 +18,8 @@ Do not publish or deploy unless the owner asks.
 - Level layouts, waves, allowed defenses, hint text, and **briefings** live in `src/content/levels` as data.
 - Unit stats and Bitcoin-themed names live in `src/content/catalog.ts`.
 - Browser UI lives in `src/app`. Canvas sprites are in `src/app/sprites.ts` and `src/app/render.ts`. Briefing diagrams are in `src/app/diagrams.ts`.
-- Tests live in `tests/` and target core logic.
+- Nostr schema, scoring, signers, relays, and leaderboard live in `src/nostr`. Do not import DOM from those modules except `identity.ts`.
+- Tests live in `tests/` and target core logic and Nostr rules. Use the fake relay and local signer. Do not publish test events to public relays.
 - Prefer small modules and explicit types over a game engine.
 - Keep hint rules in `src/core/hints.ts`. Do not auto-display hint text.
 - Keep briefing copy in the level files so another agent can edit history, mitigation, and sources without touching combat code.
@@ -40,6 +41,15 @@ Each level has one hint.
 Do not restore the earlier draft ideas (always-on hints, automatic struggle triggers, or requiring several failed attempts). Those were superseded.
 
 The pre-level briefing is **not** a hint. It is shown before play and does not contain the unlockable hint text.
+
+## Nostr rules
+
+- Sign in with NIP-07 or NIP-46. Never ask for or store an nsec.
+- Persist campaign data as signed events. Schema, relays, and scoring live in `docs/IMPLEMENTATION.md`.
+- Record `hintUsed` as data only. Do not add a hint-based bonus, penalty, badge, or leaderboard effect unless the owner asks.
+- Keep guest and offline play working. Sync after sign-in. Handle relay failure without wiping local progress.
+- Tell the player that published events are public. Batch publishes so signers are not prompted on every click.
+- There is still no backend. Relays are configurable public relays with the documented defaults.
 
 ## Briefing rule
 
@@ -66,7 +76,8 @@ Do not invent incidents, dates, or citations.
 - Core session: placement, pathing, waves, combat, win/loss.
 - Hint unlock state: disabled until first fail, then player-checked, persisted for retries.
 - Playable browser loop: level select, briefing, canvas, HUD, pause, retry, hint button.
-- Tests for pathfinding, session outcomes, level validation, briefing data, and hint rules.
+- Nostr sign-in, public profile, local-plus-relay progress, and a signature-checked leaderboard.
+- Tests for pathfinding, session outcomes, level validation, briefing data, hint rules, and Nostr schema/sync.
 
 ## What remains
 
@@ -75,16 +86,18 @@ Work in this order unless the owner changes priorities:
 1. Confirm `npm install` and `npm run check` succeed.
 2. Play every level in the browser. Balance is a first pass; later levels may be too hard or too easy.
 3. Selling defenses, upgrades, audio, and a campaign lock are still open.
-4. Keep briefing sources current if a cited page moves. Do not replace a primary source with an unsourced summary.
-5. Do not add automatic hint popups or extra fail thresholds unless the owner asks.
+4. Hint-based scoring or rewards stay out unless the owner asks.
+5. Keep briefing sources current if a cited page moves. Do not replace a primary source with an unsourced summary.
+6. Do not add automatic hint popups or extra fail thresholds unless the owner asks.
 
 ## Where to start
 
-1. Read `docs/IMPLEMENTATION.md`, especially Theme, Briefings, Hint system, and Campaign levels.
+1. Read `docs/IMPLEMENTATION.md`, especially Theme, Briefings, Hint system, Nostr, and Campaign levels.
 2. Run `npm install` and `npm run check`.
-3. Open `src/content/levels/index.ts`, one level file, and `src/core/hints.ts`.
+3. Open `src/content/levels/index.ts`, one level file, `src/core/hints.ts`, and `src/nostr/schema.ts`.
 4. Start the dev server, open Level 1, read the briefing, fail the level, confirm the hint button enables, check the hint, retry, and confirm the hint stays available.
-5. Then play Levels 2–10 and tune `src/content/catalog.ts` or the level files if a layout cannot be won.
+5. Confirm guest play still works. Open Sign in and confirm the game never asks for an nsec. For relay work, run `npm run relay:local` and point Relays at `ws://127.0.0.1:7777`.
+6. Then play Levels 2–10 and tune `src/content/catalog.ts` or the level files if a layout cannot be won.
 
 ## Commands
 
@@ -92,4 +105,5 @@ Work in this order unless the owner changes priorities:
 npm install
 npm run dev
 npm run check
+npm run relay:local
 ```
