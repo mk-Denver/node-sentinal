@@ -4,9 +4,9 @@ This file is the pickup guide for the next coding agent. Read it first, then [do
 
 ## What this project is
 
-A TypeScript browser game scaffold. Working assumption: the player defends a graph of nodes from waves of attackers. The owner has not confirmed the theme, fiction, or final rules. Keep simulation, content, and presentation separate so those decisions can change.
+A TypeScript browser game. The player defends a Bitcoin-network graph of full nodes from waves of illustrated threats. Each campaign level is tied to one attack the Bitcoin network has faced or that researchers have studied.
 
-This is a game only. Do not add network scanning, exploit code, packet capture, or other security tooling.
+This is a game only. Do not add network scanning, exploit code, packet capture, attack procedures, or other security tooling. Briefings must stay educational: history, concepts, mitigations, and verified sources.
 
 Do not publish or deploy unless the owner asks.
 
@@ -15,14 +15,17 @@ Do not publish or deploy unless the owner asks.
 - Language: TypeScript, strict mode.
 - Runtime: Node 22+, npm, Vite, Vitest, ESLint.
 - Core logic lives in `src/core` and must not import DOM, canvas, or `window`.
-- Level layouts, waves, allowed defenses, and hint text live in `src/content/levels` as data.
-- Unit stats live in `src/content/catalog.ts`.
-- Browser UI lives in `src/app`.
+- Level layouts, waves, allowed defenses, hint text, and **briefings** live in `src/content/levels` as data.
+- Unit stats and Bitcoin-themed names live in `src/content/catalog.ts`.
+- Browser UI lives in `src/app`. Canvas sprites are in `src/app/sprites.ts` and `src/app/render.ts`. Briefing diagrams are in `src/app/diagrams.ts`.
 - Tests live in `tests/` and target core logic.
 - Prefer small modules and explicit types over a game engine.
 - Keep hint rules in `src/core/hints.ts`. Do not auto-display hint text.
+- Keep briefing copy in the level files so another agent can edit history, mitigation, and sources without touching combat code.
+- Use only real, verified sources in briefings. Prefer the original paper, Bitcoin Core documentation and release notes, BIPs, or Bitcoin Optech. If an attack is theoretical, only researched, or only a concentration scare, say so in `occurrence` and `occurrenceNote`.
 - Run `npm run check` before considering a change finished.
 - Do not commit secrets. There is no backend.
+- Art is original canvas/SVG drawing. See [ASSETS.md](ASSETS.md).
 
 ## Hint rule (owner-confirmed)
 
@@ -36,16 +39,34 @@ Each level has one hint.
 
 Do not restore the earlier draft ideas (always-on hints, automatic struggle triggers, or requiring several failed attempts). Those were superseded.
 
+The pre-level briefing is **not** a hint. It is shown before play and does not contain the unlockable hint text.
+
+## Briefing rule
+
+Before each level starts, including retries from the campaign or the Retry button, show that level’s briefing.
+
+Each briefing must include:
+
+- the attack name
+- whether it was foundational, observed on Bitcoin, a described risk, research, theoretical, a concentration scare, or a patched bug
+- a short history
+- how it was overcome or mitigated
+- links to primary sources
+- a high-level diagram of the attack and its mitigation
+
+Do not invent incidents, dates, or citations.
+
 ## What is done
 
 - Runnable Vite + TypeScript project with lint, typecheck, test, and build scripts.
 - README, this handoff, and a full implementation guide.
-- Documented 10-level campaign, including each level’s hint.
+- Bitcoin-network theme, illustrated playfield, HUD, briefing, and end screens.
+- Documented 10-level campaign, including each level’s attack, briefing, and hint.
 - All ten level data files, catalogs, and a validating loader.
 - Core session: placement, pathing, waves, combat, win/loss.
 - Hint unlock state: disabled until first fail, then player-checked, persisted for retries.
-- Playable browser loop: level select, canvas, HUD, pause, retry, hint button.
-- Tests for pathfinding, session outcomes, level validation, and hint rules.
+- Playable browser loop: level select, briefing, canvas, HUD, pause, retry, hint button.
+- Tests for pathfinding, session outcomes, level validation, briefing data, and hint rules.
 
 ## What remains
 
@@ -53,16 +74,16 @@ Work in this order unless the owner changes priorities:
 
 1. Confirm `npm install` and `npm run check` succeed.
 2. Play every level in the browser. Balance is a first pass; later levels may be too hard or too easy.
-3. Selling defenses, upgrades, audio, a title screen, and a campaign lock are still open.
-4. Leave theme, art direction, and hint wording easy to change. Ask the owner before locking fiction.
+3. Selling defenses, upgrades, audio, and a campaign lock are still open.
+4. Keep briefing sources current if a cited page moves. Do not replace a primary source with an unsourced summary.
 5. Do not add automatic hint popups or extra fail thresholds unless the owner asks.
 
 ## Where to start
 
-1. Read `docs/IMPLEMENTATION.md`, especially Open decisions, Hint system, and Campaign levels.
+1. Read `docs/IMPLEMENTATION.md`, especially Theme, Briefings, Hint system, and Campaign levels.
 2. Run `npm install` and `npm run check`.
-3. Open `src/content/levels/index.ts` and `src/core/hints.ts`.
-4. Start the dev server and play Level 1. Fail it, confirm the hint button enables, check the hint, retry, and confirm the hint stays available.
+3. Open `src/content/levels/index.ts`, one level file, and `src/core/hints.ts`.
+4. Start the dev server, open Level 1, read the briefing, fail the level, confirm the hint button enables, check the hint, retry, and confirm the hint stays available.
 5. Then play Levels 2–10 and tune `src/content/catalog.ts` or the level files if a layout cannot be won.
 
 ## Commands

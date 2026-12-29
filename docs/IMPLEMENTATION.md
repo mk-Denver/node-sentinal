@@ -4,18 +4,19 @@ This document is the design and build plan for the node defense game. It is writ
 
 ## Open decisions
 
-The owner described the project only as “a game on nodes and defending” and “the node defending game.” The following readings are **assumptions**. Record any owner change here and keep the new rule in data or a small module.
+The owner later asked for a Bitcoin-network theme, a briefing before each level, and a more illustrated playfield. Genre, campaign length, and platform remain working assumptions unless the owner changes them.
 
-| Topic | Current assumption | Why it is open |
+| Topic | Current rule | Status |
 | --- | --- | --- |
-| Theme | Fictional stations on a node graph, defended from waves of game attackers | The owner did not name a setting |
-| Genre | Single-player real-time defense with prep between waves | “Defending” could also mean turn-based or puzzle play |
-| Goal | Stop attackers from reaching a core node | Other goals are possible, such as keeping every node online |
-| Campaign | Ten authored levels | Length was not specified |
-| Hints | Disabled until the player fails that level once; then the player may check the hint; stays enabled on retries | Final owner instruction after earlier incomplete drafts |
-| Platforms | Browser, TypeScript | Owner also works in Rust; a later native port is possible if core stays pure |
+| Theme | Bitcoin network: peer gates, full nodes, ledger core, illustrated threats and defenses | Owner-requested |
+| Briefings | Shown before each level; history, mitigation, verified sources, high-level diagram | Owner-requested |
+| Genre | Single-player real-time defense with prep between waves | Working assumption |
+| Goal | Stop threats from reaching the ledger core | Working assumption |
+| Campaign | Ten authored levels, one attack theme each | Working assumption |
+| Hints | Disabled until the player fails that level once; then the player may check the hint; stays enabled on retries | Final owner instruction |
+| Platforms | Browser, TypeScript | Working assumption |
 
-This project is a game. Do not implement real network scanning, intrusion, or security products.
+This project is a game. Do not implement real network scanning, intrusion, exploit steps, or security products. Briefings must stay educational.
 
 ### Hint history
 
@@ -32,18 +33,23 @@ Implement only the final rule.
 
 ### Fantasy
 
-The player is the operator of a small network. Attackers spawn at entry nodes and travel along links toward a core. The player spends credits on defenses placed on nodes. If too many attackers reach the core, the level is lost.
+The player operates a small slice of the Bitcoin network. Peer gates admit traffic, full nodes relay it, and a ledger vault is the core. Threats spawn at entry nodes and travel along links toward the ledger. The player spends credits on defenses placed on full nodes. If too many threats reach the ledger, the level is lost.
 
-Names in this scaffold are placeholders: Pulse Turret, Slow Beacon, Heavy Cannon, Burst Node, Scout, Sprinter, Brute, Shielded.
+Catalog names: Signature Check, Confirm Delay, Hash Watch, Mempool Sweep, Probe Tx, Race Tx, Heavy Block, Masked Miner.
+
+Each level is associated with one attack: double spending, race attacks, Finney attacks, transaction malleability, Sybil attacks, eclipse attacks, selfish mining, 51% attacks, BGP routing attacks, and inflation / invalid-block bugs.
 
 ### Player verbs
 
 - Select a level.
+- Read the briefing, including history, mitigation, sources, and a diagram.
+- Begin the defense.
 - Select a defense type.
 - Place a defense on a free placeable node, if credits allow.
 - Start the next wave.
 - Pause or resume.
-- Restart the level.
+- Re-open the briefing.
+- Restart the level, which shows the briefing again.
 - After a fail, check that level’s hint.
 - Return to the level list.
 
@@ -75,7 +81,9 @@ src/content  -->  src/core  -->  src/app
 - `src/app` owns the canvas, buttons, animation frame, and persistence of hint unlocks.
 - `src/main.ts` mounts the app.
 
-If the theme changes, edit content and UI strings first. Change core only when a rule changes.
+If the theme changes, edit content, briefing diagrams, and UI strings first. Change core only when a rule changes.
+
+Presentation is a first-class part of the game. The playfield is not a set of unlabeled dots: `src/app/sprites.ts` draws gateways, full-node racks, the ledger vault, defenses, and threats. Cables carry animated packets. The HUD, briefing, and end banner share the same visual language.
 
 ### Module boundaries
 
@@ -87,7 +95,9 @@ If the theme changes, edit content and UI strings first. Change core only when a
 | `src/core/session.ts` | One level attempt: placement, waves, combat, win/loss | Persist hints or draw |
 | `src/core/hints.ts` | Per-level hint enablement | Decide UI layout |
 | `src/core/validate.ts` | Level data checks | Run combat |
-| `src/content/levels/*.ts` | One level each | Import `src/app` |
+| `src/content/levels/*.ts` | One level each, including briefing data | Import `src/app` |
+| `src/app/diagrams.ts` | High-level briefing SVG diagrams | Store history text |
+| `src/app/sprites.ts` | Canvas drawings for nodes, defenses, threats | Know combat rules |
 | `src/app/*` | Rendering, input, screens | Reimplement combat math |
 
 ## Data model
@@ -97,6 +107,11 @@ If the theme changes, edit content and UI strings first. Change core only when a
 - `id`, `index`, `name`, `summary`
 - `objective`
 - `hint` — player-facing text, shown only after unlock and only when the player asks
+- `briefing` — educational data shown before the level starts
+  - `attackName`, `occurrence`, `occurrenceNote`
+  - `history`, `mitigation`
+  - `sources[]`: `title`, `url`, `publisher`
+  - `diagram`: one of the briefing diagram ids
 - `difficulty`
 - `startingCredits`, `coreHp`
 - `allowedDefenseIds`
@@ -120,8 +135,8 @@ Hint enablement is **not** stored on the session. A retry creates a new session.
 
 ### Catalogs
 
-Attackers: Scout, Sprinter, Brute, Shielded.  
-Defenses: Pulse Turret, Slow Beacon, Heavy Cannon, Burst Node.
+Attackers: Probe Tx, Race Tx, Heavy Block, Masked Miner.  
+Defenses: Signature Check, Confirm Delay, Hash Watch, Mempool Sweep.
 
 Exact numbers live in `src/content/catalog.ts` and may be tuned. Tests should not hard-code balance unless they are balance tests.
 
@@ -145,6 +160,22 @@ Exact numbers live in `src/content/catalog.ts` and may be tuned. Tests should no
 Pathfinding: Dijkstra on undirected edges weighted by Euclidean length. Attackers cache the path from their entry to the core at spawn.
 
 Targeting default: in range, closest to the core.
+
+## Briefing system
+
+Before a level starts, the app shows `level.briefing`. The player must choose **Begin defense**. Retry returns to the same briefing. The in-play Briefing button reopens it.
+
+Rules:
+
+- Briefings are educational. They describe history, concepts, and mitigations.
+- They do not include step-by-step attack instructions, exploit code, or tooling.
+- They do not contain the unlockable hint.
+- If an attack is theoretical, only studied in research, or only a hashrate-concentration scare, `occurrenceNote` must say so.
+- Sources must be real pages. Prefer the original paper, Bitcoin Core notes, BIPs, Bitcoin.org alerts, or Bitcoin Optech.
+- `validateLevel` requires a briefing, at least two https sources, and a known diagram id.
+- Diagrams live in `src/app/diagrams.ts` and are keyed by `briefing.diagram`.
+
+Edit briefing text in the level file. Edit the picture in `diagrams.ts`.
 
 ## Hint system
 
@@ -178,112 +209,89 @@ Tests must cover: locked at start, still locked after a win, unlocks after one f
 
 ## Campaign levels
 
-All ten levels are part of the design. Implement them as data. If a later session cannot finish every file, keep this section as the source of truth and list missing ids in `AGENTS.md`.
+All ten levels are part of the design. Implement them as data. Full briefing text, sources, and diagram ids live in `src/content/levels/level-XX.ts`. Layouts and waves are unchanged from the original campaign.
 
-Shared loss condition unless noted: core HP reaches 0.  
-Shared win condition unless noted: every wave is cleared and core HP is above 0.
+Shared loss condition unless noted: ledger integrity reaches 0.  
+Shared win condition unless noted: every wave is cleared and ledger integrity is above 0.
 
 Coordinates use a 960×540 playfield.
 
-### Level 1 — First Watch
+| Level | Name | Attack | Occurrence |
+| --- | --- | --- | --- |
+| 1 | Double-Spend Watch | Double spending | Foundational design problem |
+| 2 | Race Broadcast | Race attack | Studied for zero-confirmation payments |
+| 3 | Hidden Block | Finney attack | Described by Hal Finney in 2011 |
+| 4 | Mutable TXID | Transaction malleability | Observed on Bitcoin in February 2014 |
+| 5 | False Crowd | Sybil attack | Foundational P2P threat; Bitcoin uses proof of work |
+| 6 | Isolated Node | Eclipse attack | USENIX 2015 research; Core countermeasures followed |
+| 7 | Withheld Work | Selfish mining | 2013 incentive analysis |
+| 8 | Majority Hash | 51% attack | White-paper threat; 2014 pool-concentration scare; no successful Bitcoin rewrite |
+| 9 | Hijacked Path | BGP routing attack | IEEE S&P 2017 research and measurements |
+| 10 | Invalid Ledger | Inflation / invalid-block bugs | 2010 overflow incident; 2018 CVE patched with no known exploit |
 
-- **Objective:** Learn to place one turret and survive a single lane.
+### Level 1 — Double-Spend Watch
+
+- **Objective:** Place a Signature Check and survive a single lane.
 - **Layout:** Entry West `(80,270)` — Relay Mid `(360,270)` — Core `(820,270)`. Extra placeable Relay North `(360,190)` linked to Mid.
-- **Attackers:** 8 Scouts from West, one wave.
-- **Defenses:** Pulse Turret.
+- **Attackers:** 8 Probe Tx from West, one wave.
+- **Defenses:** Signature Check.
 - **Difficulty:** Tutorial. 120 credits, 6 core HP. An undefended run fails, so the hint can unlock.
-- **Win / loss:** Clear the wave / core HP 0.
-- **Hint:** “Place a Pulse Turret on the middle relay before you start the wave. It can cover the path to the core.”
+- **Hint:** “Place a Signature Check on the middle relay before you start the wave. It can cover the path to the ledger.”
 
-### Level 2 — Twin Gates
+### Level 2 — Race Broadcast
 
-- **Objective:** Defend two entries that merge before the core.
+- **Objective:** Defend two entries that merge before the ledger.
 - **Layout:** Entry North `(90,120)` and Entry South `(90,420)` both link to Junction `(400,270)`, then Core `(840,270)`. Extra relay `(400,140)`.
-- **Attackers:** Two waves of Scouts, both gates used.
-- **Defenses:** Pulse Turret.
-- **Difficulty:** Easy. 160 credits, 10 core HP.
-- **Win / loss:** Clear both waves / core HP 0.
-- **Hint:** “Both gates feed the same junction. A turret there can cover the two lanes at once.”
+- **Defenses:** Signature Check.
+- **Hint:** “Both gates feed the same junction. A Signature Check there can cover the two lanes at once.”
 
-### Level 3 — Fast Lane
+### Level 3 — Hidden Block
 
-- **Objective:** Stop Sprinters on a longer path.
-- **Layout:** West entry, three bends, core on the right. Placeable nodes on each bend.
-- **Attackers:** Sprinters, two waves.
-- **Defenses:** Pulse Turret, Slow Beacon.
-- **Difficulty:** Easy. 170 credits, 10 core HP.
-- **Win / loss:** Clear both waves / core HP 0.
-- **Hint:** “Sprinters outrun a lone turret. Put a Slow Beacon on the first bend so later shots can land.”
+- **Objective:** Stop Race Tx units on a longer path.
+- **Defenses:** Signature Check, Confirm Delay.
+- **Hint:** “Race Tx units outrun a lone Signature Check. Put a Confirm Delay on the first bend so later shots can land.”
 
-### Level 4 — Heavy Packets
+### Level 4 — Mutable TXID
 
-- **Objective:** Kill Brutes before they reach the core.
-- **Layout:** One main lane with two side nodes for extra coverage.
-- **Attackers:** Scouts mixed with Brutes, two waves.
-- **Defenses:** Pulse Turret, Heavy Cannon.
-- **Difficulty:** Medium. 200 credits, 10 core HP.
-- **Win / loss:** Clear both waves / core HP 0.
-- **Hint:** “Brutes soak Pulse fire. Keep a Heavy Cannon on the node nearest the core.”
+- **Objective:** Stop Heavy Blocks before they reach the ledger.
+- **Defenses:** Signature Check, Hash Watch.
+- **Hint:** “Heavy Blocks soak Signature Check fire. Keep a Hash Watch on the node nearest the ledger.”
 
-### Level 5 — Crosslink
+### Level 5 — False Crowd
 
 - **Objective:** Hold a mesh with three entries.
-- **Layout:** Entries on west, north, and south; several relays; one core on the east.
-- **Attackers:** Scouts and Sprinters, three waves, rotating entries.
-- **Defenses:** Pulse Turret, Slow Beacon, Heavy Cannon.
-- **Difficulty:** Medium. 220 credits, 12 core HP.
-- **Win / loss:** Clear three waves / core HP 0.
+- **Defenses:** Signature Check, Confirm Delay, Hash Watch.
 - **Hint:** “Each wave favors a different entry. Cover the lane that lights up first, then spend leftover credits on the others.”
 
-### Level 6 — Split Attention
+### Level 6 — Isolated Node
 
-- **Objective:** Defend approaches from opposite sides.
-- **Layout:** West entry and east entry, core in the center, relays on both arms.
-- **Attackers:** Simultaneous spawns from both sides, three waves.
-- **Defenses:** Pulse Turret, Slow Beacon, Heavy Cannon.
-- **Difficulty:** Medium. 230 credits, 12 core HP.
-- **Win / loss:** Clear three waves / core HP 0.
-- **Hint:** “One turret cannot watch both arms. Split your credits across the west and east approaches.”
+- **Objective:** Keep both approaches open so the ledger is never cut off from honest peers.
+- **Defenses:** Signature Check, Confirm Delay, Hash Watch.
+- **Hint:** “One Signature Check cannot watch both arms. Split your credits across the west and east approaches.”
 
-### Level 7 — Thin Budget
+### Level 7 — Withheld Work
 
 - **Objective:** Win with too few credits to cover every node.
-- **Layout:** Three paths that share a single choke before the core.
-- **Attackers:** Mixed Scouts, Sprinters, and Brutes, three waves.
-- **Defenses:** Pulse Turret, Slow Beacon, Heavy Cannon.
-- **Difficulty:** Hard. 180 credits, 10 core HP.
-- **Win / loss:** Clear three waves / core HP 0.
-- **Hint:** “You cannot buy a turret for every node. Spend on the choke where the three paths meet.”
+- **Defenses:** Signature Check, Confirm Delay, Hash Watch.
+- **Hint:** “You cannot buy a defense for every node. Spend on the choke where the three paths meet.”
 
-### Level 8 — Shield Line
+### Level 8 — Majority Hash
 
-- **Objective:** Handle Shielded units that take reduced damage.
-- **Layout:** Long lane with two high-ground relays off the path.
-- **Attackers:** Shielded units escorted by Scouts, three waves.
-- **Defenses:** Pulse Turret, Slow Beacon, Heavy Cannon.
-- **Difficulty:** Hard. 240 credits, 12 core HP.
-- **Win / loss:** Clear three waves / core HP 0.
-- **Hint:** “Shielded units take reduced damage. Slow them first, then focus Heavy Cannon fire.”
+- **Objective:** Handle Masked Miners that take reduced damage.
+- **Defenses:** Signature Check, Confirm Delay, Hash Watch.
+- **Hint:** “Masked Miners take reduced damage. Slow them first, then focus Hash Watch fire.”
 
-### Level 9 — Night Swarm
+### Level 9 — Hijacked Path
 
-- **Objective:** Break up dense Sprinter packs.
-- **Layout:** Wide middle corridor with nodes that can cover several links.
-- **Attackers:** Large Sprinter waves plus a few Brutes, four waves.
-- **Defenses:** All four types, including Burst Node.
-- **Difficulty:** Hard. 260 credits, 12 core HP.
-- **Win / loss:** Clear four waves / core HP 0.
-- **Hint:** “Swarms bunch up on the long middle edge. A Burst Node there can hit several attackers at once.”
+- **Objective:** Break up dense transaction packs.
+- **Defenses:** All four types, including Mempool Sweep.
+- **Hint:** “Swarms bunch up on the long middle edge. A Mempool Sweep there can hit several attackers at once.”
 
-### Level 10 — Core Siege
+### Level 10 — Invalid Ledger
 
 - **Objective:** Survive the mixed finale.
-- **Layout:** Full mesh: three entries, central relays, core on the east.
-- **Attackers:** All four types across five waves. Last waves bring Shielded units and Brutes.
 - **Defenses:** All four types.
-- **Difficulty:** Finale. 280 credits, 12 core HP.
-- **Win / loss:** Clear five waves / core HP 0.
-- **Hint:** “Save some credits for the last two waves. The Shielded units and Brutes arrive after the swarm.”
+- **Hint:** “Save some credits for the last two waves. The Masked Miners and Heavy Blocks arrive after the swarm.”
 
 ## Milestone plan
 
@@ -319,7 +327,7 @@ Acceptance:
 
 Tasks:
 
-- Level select, canvas graph, placement, wave start, pause, restart.
+- Level select, briefing, illustrated canvas, placement, wave start, pause, restart.
 - Hint button disabled until fail, then player-checked.
 - Persist hint unlocks.
 
@@ -358,7 +366,7 @@ Acceptance:
 
 Tasks:
 
-- Confirm or replace theme, campaign length, and hint copy.
+- Theme, briefings, and illustrated presentation are in place. Campaign length and hint copy can still be tuned.
 - Do not publish unless asked.
 
 Acceptance:
@@ -368,7 +376,7 @@ Acceptance:
 ## Testing strategy
 
 - Unit-test `src/core` in Node.
-- Validate every level file: unique node ids, edges point at real nodes, exactly one core, at least one entry, every wave entry can reach the core, allowed defenses exist, hint is non-empty.
+- Validate every level file: unique node ids, edges point at real nodes, exactly one core, at least one entry, every wave entry can reach the core, allowed defenses exist, hint is non-empty, briefing is complete, sources use https.
 - Keep UI tests optional. Browser play is required for placement and hint controls.
 - Do not snapshot canvas pixels.
 

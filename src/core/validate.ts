@@ -11,6 +11,7 @@ export function validateLevel(level: LevelDef, catalogs: Catalogs): string[] {
   if (!level.hint.trim()) {
     errors.push(`${level.id}: hint must be a non-empty string`);
   }
+  errors.push(...validateBriefing(level));
   if (level.nodes.length === 0) {
     errors.push(`${level.id}: needs nodes`);
   }
@@ -72,5 +73,67 @@ export function validateLevel(level: LevelDef, catalogs: Catalogs): string[] {
     }
   }
 
+  return errors;
+}
+
+const DIAGRAM_IDS = new Set([
+  "double-spend",
+  "race",
+  "finney",
+  "malleability",
+  "sybil",
+  "eclipse",
+  "selfish-mining",
+  "majority",
+  "routing",
+  "inflation",
+]);
+
+const OCCURRENCES = new Set([
+  "foundational",
+  "observed-on-bitcoin",
+  "described-risk",
+  "research",
+  "theoretical",
+  "concentration-risk",
+  "patched-vulnerability",
+]);
+
+function validateBriefing(level: LevelDef): string[] {
+  const errors: string[] = [];
+  const briefing = level.briefing;
+  if (!briefing) {
+    errors.push(`${level.id}: briefing is required`);
+    return errors;
+  }
+  if (!briefing.attackName.trim()) {
+    errors.push(`${level.id}: briefing.attackName must be non-empty`);
+  }
+  if (!OCCURRENCES.has(briefing.occurrence)) {
+    errors.push(`${level.id}: briefing.occurrence is invalid`);
+  }
+  if (!briefing.occurrenceNote.trim()) {
+    errors.push(`${level.id}: briefing.occurrenceNote must be non-empty`);
+  }
+  if (!briefing.history.trim()) {
+    errors.push(`${level.id}: briefing.history must be non-empty`);
+  }
+  if (!briefing.mitigation.trim()) {
+    errors.push(`${level.id}: briefing.mitigation must be non-empty`);
+  }
+  if (!DIAGRAM_IDS.has(briefing.diagram)) {
+    errors.push(`${level.id}: briefing.diagram is invalid`);
+  }
+  if (briefing.sources.length < 2) {
+    errors.push(`${level.id}: briefing needs at least two sources`);
+  }
+  for (const [index, source] of briefing.sources.entries()) {
+    if (!source.title.trim() || !source.publisher.trim()) {
+      errors.push(`${level.id}: briefing source ${index + 1} is missing title or publisher`);
+    }
+    if (!source.url.startsWith("https://")) {
+      errors.push(`${level.id}: briefing source ${index + 1} must use an https URL`);
+    }
+  }
   return errors;
 }

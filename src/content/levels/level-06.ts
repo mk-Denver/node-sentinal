@@ -3,10 +3,53 @@ import type { LevelDef } from "../../core/types";
 export const level06: LevelDef = {
   id: "level-06",
   index: 6,
-  name: "Split Attention",
-  summary: "Attackers arrive from opposite sides.",
-  objective: "Defend approaches from opposite sides.",
-  hint: "One turret cannot watch both arms. Split your credits across the west and east approaches.",
+  name: "Isolated Node",
+  summary: "Threats arrive from opposite sides of the ledger.",
+  objective: "Keep both approaches open so the ledger is never cut off from honest peers.",
+  hint: "One Signature Check cannot watch both arms. Split your credits across the west and east approaches.",
+  briefing: {
+    attackName: "Eclipse attack",
+    occurrence: "research",
+    occurrenceNote:
+      "Heilman, Kendler, Zohar, and Goldberg studied eclipse attacks on Bitcoin’s peer-to-peer network and presented the work at USENIX Security 2015. Their experiments used live Bitcoin nodes they operated. This is research on node isolation, not a report that the public Bitcoin network was eclipsed.",
+    history:
+      "An eclipse attack monopolizes a victim node’s connections so the node sees only the attacker’s view of the chain. The 2015 paper measured the IP resources needed against Bitcoin Core 0.9.3 and proposed countermeasures. Bitcoin Core 0.10.1 (27 April 2015) shipped several of those address-manager changes. Later releases added feeler connections (0.13.1), test-before-evict (0.17.0), and anchor connections that survive restart (0.21.0).",
+    mitigation:
+      "Keep the node on current Bitcoin Core, prefer a diverse set of outbound peers, and avoid depending on a single network path. Optech also recommends multiple network interfaces and, where possible, some connections over trusted paths. Isolation is a node-level failure: other honest nodes can still follow the valid chain.",
+    sources: [
+      {
+        title: "Eclipse Attacks on Bitcoin’s Peer-to-Peer Network",
+        url: "https://www.usenix.org/conference/usenixsecurity15/technical-sessions/presentation/heilman",
+        publisher: "Heilman, Kendler, Zohar, and Goldberg, USENIX Security 2015",
+      },
+      {
+        title: "Bitcoin Core version 0.10.1 released",
+        url: "https://bitcoin.org/en/release/v0.10.1",
+        publisher: "Bitcoin.org / Bitcoin Core",
+      },
+      {
+        title: "Bitcoin Core version 0.13.1 released",
+        url: "https://bitcoin.org/en/release/v0.13.1",
+        publisher: "Bitcoin.org / Bitcoin Core",
+      },
+      {
+        title: "Bitcoin Core 0.17.0",
+        url: "https://bitcoincore.org/en/releases/0.17.0/",
+        publisher: "Bitcoin Core",
+      },
+      {
+        title: "Bitcoin Core 0.21.0",
+        url: "https://bitcoincore.org/en/releases/0.21.0/",
+        publisher: "Bitcoin Core",
+      },
+      {
+        title: "Eclipse attacks",
+        url: "https://bitcoinops.org/en/topics/eclipse-attacks/",
+        publisher: "Bitcoin Optech",
+      },
+    ],
+    diagram: "eclipse",
+  },
   difficulty: "medium",
   startingCredits: 230,
   coreHp: 12,
@@ -84,6 +127,6 @@ export const level06: LevelDef = {
       ],
     },
   ],
-  winCondition: "Clear three waves with core HP above 0.",
-  lossCondition: "Core HP reaches 0.",
+  winCondition: "Clear three waves with ledger integrity above 0.",
+  lossCondition: "Ledger integrity reaches 0.",
 };

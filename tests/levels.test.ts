@@ -20,13 +20,29 @@ describe("campaign levels", () => {
     ]);
   });
 
-  it("gives every level a unique index, a hint, and valid data", () => {
+  it("gives every level a unique index, a hint, a briefing, and valid data", () => {
     const indexes = new Set<number>();
+    const attacks = new Set<string>();
     for (const level of LEVELS) {
       expect(level.hint.trim().length).toBeGreaterThan(0);
+      expect(level.briefing.history.trim().length).toBeGreaterThan(40);
+      expect(level.briefing.mitigation.trim().length).toBeGreaterThan(40);
+      expect(level.briefing.sources.length).toBeGreaterThanOrEqual(2);
+      expect(level.briefing.sources.every((source) => source.url.startsWith("https://"))).toBe(
+        true,
+      );
+      expect(attacks.has(level.briefing.attackName)).toBe(false);
+      attacks.add(level.briefing.attackName);
       expect(indexes.has(level.index)).toBe(false);
       indexes.add(level.index);
       expect(validateLevel(level, CATALOGS)).toEqual([]);
+    }
+  });
+
+  it("keeps briefing text separate from the unlockable hint", () => {
+    for (const level of LEVELS) {
+      expect(level.briefing.history).not.toContain(level.hint);
+      expect(level.briefing.mitigation).not.toContain(level.hint);
     }
   });
 });

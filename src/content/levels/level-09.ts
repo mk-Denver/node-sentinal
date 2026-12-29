@@ -3,10 +3,38 @@ import type { LevelDef } from "../../core/types";
 export const level09: LevelDef = {
   id: "level-09",
   index: 9,
-  name: "Night Swarm",
-  summary: "Dense Sprinter packs on a wide corridor.",
-  objective: "Break up dense Sprinter packs.",
-  hint: "Swarms bunch up on the long middle edge. A Burst Node there can hit several attackers at once.",
+  name: "Hijacked Path",
+  summary: "Dense Race Tx packs on a wide relay corridor.",
+  objective: "Break up dense transaction packs before delayed blocks isolate the ledger.",
+  hint: "Swarms bunch up on the long middle edge. A Mempool Sweep there can hit several attackers at once.",
+  briefing: {
+    attackName: "BGP routing attack",
+    occurrence: "research",
+    occurrenceNote:
+      "Apostolaki, Zohar, and Vanbever studied routing attacks on Bitcoin and published “Hijacking Bitcoin” at IEEE S&P 2017. The work combines measurements, topology analysis, and experiments against deployed software. It is research on Internet routing risk, not a report that a routing attack rewrote Bitcoin consensus.",
+    history:
+      "Bitcoin nodes talk over the public Internet, so whoever controls routing can delay or isolate traffic. The 2017 paper presented partition and delay scenarios and reported that Bitcoin hosting and traffic were concentrated in a small number of networks. The authors’ project page also reported that some Bitcoin nodes’ traffic was diverted by BGP hijacks during their measurement window. Those observations concern reachability and delay. They do not show a successful double-spend of confirmed Bitcoin payments by routing alone.",
+    mitigation:
+      "Operators can reduce exposure with diverse connectivity, monitoring for sudden path changes, and software that does not treat a delayed or isolated view as final. The same authors later proposed SABRE, a relay network design intended to keep block delivery available even if some Internet paths are hijacked. Full nodes still reject invalid blocks once honest data arrives.",
+    sources: [
+      {
+        title: "Hijacking Bitcoin: Routing Attacks on Cryptocurrencies",
+        url: "https://arxiv.org/abs/1605.07524",
+        publisher: "Apostolaki, Zohar, and Vanbever, arXiv / IEEE S&P 2017",
+      },
+      {
+        title: "Hijacking Bitcoin paper PDF",
+        url: "https://www.ieee-security.org/TC/SP2017/papers/137.pdf",
+        publisher: "IEEE Symposium on Security and Privacy 2017",
+      },
+      {
+        title: "Blockchain meets Internet Routing",
+        url: "https://btc-hijack.ethz.ch/",
+        publisher: "ETH Zürich project page",
+      },
+    ],
+    diagram: "routing",
+  },
   difficulty: "hard",
   startingCredits: 260,
   coreHp: 12,
@@ -90,6 +118,6 @@ export const level09: LevelDef = {
       ],
     },
   ],
-  winCondition: "Clear four waves with core HP above 0.",
-  lossCondition: "Core HP reaches 0.",
+  winCondition: "Clear four waves with ledger integrity above 0.",
+  lossCondition: "Ledger integrity reaches 0.",
 };

@@ -3,7 +3,7 @@ import type { AttackerType, Catalogs, DefenseType } from "../core/types";
 export const ATTACKERS: Record<string, AttackerType> = {
   scout: {
     id: "scout",
-    name: "Scout",
+    name: "Probe Tx",
     maxHp: 28,
     speed: 68,
     leakDamage: 1,
@@ -12,7 +12,7 @@ export const ATTACKERS: Record<string, AttackerType> = {
   },
   sprinter: {
     id: "sprinter",
-    name: "Sprinter",
+    name: "Race Tx",
     maxHp: 16,
     speed: 118,
     leakDamage: 1,
@@ -21,7 +21,7 @@ export const ATTACKERS: Record<string, AttackerType> = {
   },
   brute: {
     id: "brute",
-    name: "Brute",
+    name: "Heavy Block",
     maxHp: 95,
     speed: 38,
     leakDamage: 2,
@@ -30,7 +30,7 @@ export const ATTACKERS: Record<string, AttackerType> = {
   },
   shielded: {
     id: "shielded",
-    name: "Shielded",
+    name: "Masked Miner",
     maxHp: 48,
     speed: 52,
     leakDamage: 2,
@@ -42,7 +42,7 @@ export const ATTACKERS: Record<string, AttackerType> = {
 export const DEFENSES: Record<string, DefenseType> = {
   pulse: {
     id: "pulse",
-    name: "Pulse Turret",
+    name: "Signature Check",
     cost: 50,
     range: 160,
     damage: 14,
@@ -53,7 +53,7 @@ export const DEFENSES: Record<string, DefenseType> = {
   },
   beacon: {
     id: "beacon",
-    name: "Slow Beacon",
+    name: "Confirm Delay",
     cost: 45,
     range: 130,
     damage: 0,
@@ -64,7 +64,7 @@ export const DEFENSES: Record<string, DefenseType> = {
   },
   cannon: {
     id: "cannon",
-    name: "Heavy Cannon",
+    name: "Hash Watch",
     cost: 85,
     range: 180,
     damage: 32,
@@ -75,7 +75,7 @@ export const DEFENSES: Record<string, DefenseType> = {
   },
   burst: {
     id: "burst",
-    name: "Burst Node",
+    name: "Mempool Sweep",
     cost: 95,
     range: 135,
     damage: 12,

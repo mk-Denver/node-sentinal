@@ -1,11 +1,13 @@
 :root {
   color-scheme: dark;
-  --bg: #0e141b;
-  --panel: #17202b;
-  --line: #2b3b4d;
-  --text: #e7eef6;
-  --muted: #9aadc0;
-  --accent: #6cb6ff;
+  --bg: #0b100c;
+  --panel: #161c16;
+  --panel-2: #1d261c;
+  --line: #3a4634;
+  --text: #f4ead4;
+  --muted: #b7aa8c;
+  --accent: #f0b45a;
+  --accent-2: #7dcea0;
   --good: #7dcea0;
   --bad: #e07a7a;
   --warn: #e0c07a;
@@ -20,7 +22,10 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background: var(--bg);
+  background:
+    radial-gradient(circle at 80% 10%, rgba(240, 180, 90, 0.12), transparent 32%),
+    radial-gradient(circle at 10% 90%, rgba(125, 206, 160, 0.08), transparent 28%),
+    var(--bg);
   color: var(--text);
 }
 
@@ -34,11 +39,11 @@ select {
 }
 
 button {
-  background: #223246;
+  background: #243024;
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+  padding: 0.5rem 0.8rem;
   cursor: pointer;
 }
 
@@ -52,8 +57,8 @@ button:disabled {
 }
 
 button.primary {
-  background: #1d4f7a;
-  border-color: #3d7eaf;
+  background: #8a5a16;
+  border-color: #d7a15a;
 }
 
 .shell {
@@ -67,23 +72,54 @@ button.primary {
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.brand {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f0b45a;
+  color: #1a1208;
+  font-weight: 800;
 }
 
 .topbar h1,
 .hud h2,
-.level-select h2 {
+.level-select h2,
+.briefing h2 {
   margin: 0 0 0.25rem;
 }
 
 .muted,
 .level-card span,
-.level-card em {
+.level-card em,
+.source-list span {
   color: var(--muted);
 }
 
 .hidden {
-  display: none;
+  display: none !important;
+}
+
+.hero {
+  margin-bottom: 1rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.35rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-size: 0.75rem;
 }
 
 .level-grid {
@@ -98,27 +134,121 @@ button.primary {
   align-items: flex-start;
   gap: 0.35rem;
   text-align: left;
-  min-height: 7.5rem;
+  min-height: 8.4rem;
+  background: linear-gradient(180deg, #1c261c, #141a14);
+}
+
+.level-index {
+  color: var(--accent);
+  font-size: 0.78rem;
+}
+
+.briefing-card,
+.hud,
+.end-banner {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.briefing-card {
+  padding: 1.25rem;
+}
+
+.attack-name {
+  margin: 0.2rem 0 0.6rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.status-pill {
+  display: inline-block;
+  margin: 0 0 1rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: #243024;
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+
+.briefing-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) 1fr;
+  gap: 1.25rem;
+}
+
+.diagram-wrap {
+  background: #10160f;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.5rem;
+}
+
+.briefing-diagram {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.briefing-copy h3 {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.briefing-copy p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.source-list {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.source-list li {
+  margin: 0.4rem 0;
+}
+
+.source-list a {
+  color: #9fd4ff;
+}
+
+.source-list span {
+  display: block;
+  font-size: 0.82rem;
+}
+
+.briefing-actions {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: flex-end;
+  margin-top: 1.1rem;
 }
 
 .play {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 1rem;
+  align-items: start;
+}
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  align-self: start;
 }
 
 canvas {
   width: 100%;
   height: auto;
-  background: #101820;
+  background: #10160f;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 16px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
 }
 
 .hud {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
   padding: 1rem;
   max-height: calc(100vh - 7rem);
   overflow: auto;
@@ -139,6 +269,27 @@ canvas {
   margin: 0;
 }
 
+.meter {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+
+.meter-bar {
+  height: 8px;
+  background: #2b3b4d;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.meter-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #e07a7a, #7dcea0);
+}
+
 .defense-list,
 .actions {
   display: flex;
@@ -147,15 +298,52 @@ canvas {
   margin: 0.75rem 0;
 }
 
+.defense {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  text-align: left;
+}
+
 .defense.selected {
   border-color: var(--accent);
+  background: #2a2418;
 }
+
+.defense-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #7ec8ff;
+}
+
+.defense-icon.beacon { background: #e0c07a; border-radius: 50%; }
+.defense-icon.cannon { background: #d7a15a; }
+.defense-icon.burst { background: #c084fc; border-radius: 50%; }
 
 .hint-panel {
   background: #1d2a22;
   border: 1px solid #3d6a4d;
   border-radius: 8px;
   padding: 0.75rem;
+}
+
+.end-banner {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  padding: 1rem 1.1rem;
+  background: rgba(16, 22, 16, 0.94);
+}
+
+.end-banner.won {
+  border-color: #3d6a4d;
+}
+
+.end-banner.lost {
+  border-color: #8a3d3d;
 }
 
 .good {
@@ -167,7 +355,8 @@ canvas {
 }
 
 @media (max-width: 900px) {
-  .play {
+  .play,
+  .briefing-layout {
     grid-template-columns: 1fr;
   }
 }

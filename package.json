@@ -2,7 +2,7 @@
   "name": "node-defense-game",
   "version": "0.1.0",
   "private": true,
-  "description": "Browser scaffold for a node-defense strategy game. Theme and rules are open decisions.",
+  "description": "Browser node-defense game themed around the Bitcoin network, with a briefing before each level.",
   "type": "module",
   "scripts": {
     "dev": "vite",
