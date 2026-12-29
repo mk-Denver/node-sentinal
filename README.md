@@ -44,7 +44,7 @@ tests/                   Core logic tests
 
 ## Current status
 
-See [AGENTS.md](AGENTS.md) for what is done, what remains, and where to start next. The detailed design, including every campaign level and its hint, lives in [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
+The scaffold is playable: ten campaign levels, placement, waves, win/loss, and the fail-to-unlock hint rule. See [AGENTS.md](AGENTS.md) for what is done, what remains, and where to start next. The detailed design, including every campaign level and its hint, lives in [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
 
 ## Open decisions
 

@@ -188,10 +188,10 @@ Coordinates use a 960×540 playfield.
 ### Level 1 — First Watch
 
 - **Objective:** Learn to place one turret and survive a single lane.
-- **Layout:** Entry West `(80,270)` — Relay Mid `(360,270)` — Core `(820,270)`. Extra placeable Relay North `(360,140)` linked to Mid.
-- **Attackers:** 6 Scouts from West, one wave.
+- **Layout:** Entry West `(80,270)` — Relay Mid `(360,270)` — Core `(820,270)`. Extra placeable Relay North `(360,190)` linked to Mid.
+- **Attackers:** 8 Scouts from West, one wave.
 - **Defenses:** Pulse Turret.
-- **Difficulty:** Tutorial. 120 credits, 10 core HP.
+- **Difficulty:** Tutorial. 120 credits, 6 core HP. An undefended run fails, so the hint can unlock.
 - **Win / loss:** Clear the wave / core HP 0.
 - **Hint:** “Place a Pulse Turret on the middle relay before you start the wave. It can cover the path to the core.”
 

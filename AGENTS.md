@@ -38,35 +38,32 @@ Do not restore the earlier draft ideas (always-on hints, automatic struggle trig
 
 ## What is done
 
-Update this section if you land more work. After the scaffold session, expect:
-
 - Runnable Vite + TypeScript project with lint, typecheck, test, and build scripts.
 - README, this handoff, and a full implementation guide.
 - Documented 10-level campaign, including each level’s hint.
-- Level data files and a loader.
+- All ten level data files, catalogs, and a validating loader.
+- Core session: placement, pathing, waves, combat, win/loss.
 - Hint unlock state: disabled until first fail, then player-checked, persisted for retries.
-- A minimal playable loop if the previous session finished it: place defenses, run waves, win or lose, check an unlocked hint.
-
-If `src/app` still shows only a boot placeholder, the playable loop is not done yet. Start there after confirming `npm run check` passes.
+- Playable browser loop: level select, canvas, HUD, pause, retry, hint button.
+- Tests for pathfinding, session outcomes, level validation, and hint rules.
 
 ## What remains
 
 Work in this order unless the owner changes priorities:
 
 1. Confirm `npm install` and `npm run check` succeed.
-2. If the playable loop is missing or incomplete, finish `src/core/session.ts`, `src/app`, and tests.
-3. Play every implemented level in the browser. Fix pathing, placement, win/loss, and hint unlock bugs.
-4. If any of the 10 documented levels is still a stub, add its data file and a validation test. Do not invent a new campaign without updating the guide.
-5. Only after the campaign is playable: selling defenses, upgrades, audio, a title screen, and balance passes.
-6. Leave theme, art direction, and hint wording easy to change. Ask the owner before locking fiction.
+2. Play every level in the browser. Balance is a first pass; later levels may be too hard or too easy.
+3. Selling defenses, upgrades, audio, a title screen, and a campaign lock are still open.
+4. Leave theme, art direction, and hint wording easy to change. Ask the owner before locking fiction.
+5. Do not add automatic hint popups or extra fail thresholds unless the owner asks.
 
 ## Where to start
 
 1. Read `docs/IMPLEMENTATION.md`, especially Open decisions, Hint system, and Campaign levels.
 2. Run `npm install` and `npm run check`.
 3. Open `src/content/levels/index.ts` and `src/core/hints.ts`.
-4. If the game is not playable, start at `src/core/session.ts` and `src/main.ts`.
-5. If the game is playable, start the dev server and play Level 1, fail it, confirm the hint button enables, retry, and confirm the hint stays available.
+4. Start the dev server and play Level 1. Fail it, confirm the hint button enables, check the hint, retry, and confirm the hint stays available.
+5. Then play Levels 2–10 and tune `src/content/catalog.ts` or the level files if a layout cannot be won.
 
 ## Commands
 
