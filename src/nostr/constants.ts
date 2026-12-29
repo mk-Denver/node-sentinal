@@ -16,6 +16,9 @@ export const STANDING_KIND = 30079;
 export const STANDING_D_TAG = `${APP_ID}:standing:v1`;
 export const STANDING_SCHEMA = `${APP_ID}.standing.v1`;
 
+/** Verifier-signed level result. Leaderboard ranking reads only these events. */
+export const VERIFIED_KIND = 30081;
+
 export const PROFILE_KIND = 0;
 
 export const DEFAULT_RELAYS: readonly string[] = [

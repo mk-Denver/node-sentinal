@@ -17,7 +17,9 @@ The owner later asked for a Bitcoin-network theme, a briefing before each level,
 | Platforms | Browser, TypeScript | Working assumption |
 | Accounts | Nostr identity via NIP-07 or NIP-46; guest play remains available | Owner-requested |
 | Progress | Signed Nostr events restore campaign state across devices | Owner-requested |
-| Leaderboard | Public standing events; signatures and bounds checked; scores are not tamper-proof | Owner-requested |
+| Leaderboard | Only verifier-signed replay results count | Owner-requested |
+| Anti-cheat | Seeded ranked runs, live move checks, replay scoring, flags, optional WoT and PoW | Owner-requested |
+| Rewards | No rewards system; hint use is data only | Owner-deferred |
 
 This project is a game. Do not implement real network scanning, intrusion, exploit steps, or security products. Briefings must stay educational.
 
@@ -302,7 +304,7 @@ Coordinates use a 960×540 playfield.
 
 ## Nostr accounts, progress, and leaderboard
 
-The game has no backend. Relays are the store.
+Relays store progress and verified results. Ranked scoring uses a verifier service. Guest play still works without it.
 
 ### Sign-in
 
@@ -342,24 +344,21 @@ Progress, kind `30078` (NIP-78):
 
 Each `levels[levelId]` record stores `attempts`, `wins`, `losses`, `completed`, `hintUnlocked`, `hintUsed`, and `best`. A best run stores `coreHp`, `coreMaxHp`, `credits`, `elapsedMs`, `hintUsed`, and recomputed `score`.
 
-Standing, kind `30079` (application-defined addressable kind):
+Verified result, kind `30081` (application-defined addressable kind), signed by the verifier:
 
 ```json
 {
-  "kind": 30079,
+  "kind": 30081,
   "tags": [
-    ["d", "node-sentinel:standing:v1"],
+    ["d", "node-sentinel:verified:v1:<player>:<levelId>"],
     ["t", "node-sentinel"],
-    ["client", "node-sentinel"],
-    ["score", "0"]
+    ["p", "<player>"]
   ],
-  "content": "{\"schema\":\"node-sentinel.standing.v1\",\"score\":0,\"levelsCompleted\":0,\"hintsUsed\":0,\"attempts\":0,\"updatedAt\":0}"
+  "content": "{\"schema\":\"node-sentinel.verified.v1\",\"player\":\"...\",\"levelId\":\"level-01\",\"seed\":\"...\",\"runId\":\"...\",\"score\":0,\"coreHp\":6,\"coreMaxHp\":6,\"credits\":70,\"elapsedMs\":8000,\"hintUsed\":false,\"inputsHash\":\"...\",\"updatedAt\":0}"
 }
 ```
 
-Kind `30079` is public on purpose. NIP-78 asks relays to serve kind `30078` only to the authenticated author, so the leaderboard cannot depend on progress events.
-
-Profiles use kind `0`.
+The leaderboard ignores player-signed kind `30079` standings. Profiles use kind `0`.
 
 Publishes happen after sign-in sync and after a finished attempt or hint check, debounced so the signer is not prompted on every click. The UI tells the player that published events are public.
 
@@ -379,9 +378,30 @@ Leaderboard order: score descending, then levels cleared descending, then pubkey
 
 ### Trust limit
 
-The client verifies event signatures, required tags, schema, known level ids, and plausible bounds: ledger HP, credits, elapsed time, attempt counts, and score caps. Implausible or unsigned events are dropped.
+A player signature still only proves authorship of a progress save. Ranked scores are recomputed by the verifier. That stops casual score posts. It does not stop a player who actually performs the inputs, a compromised verifier key, or a modified client that still sends legal moves.
 
-A valid signature proves the event came from that pubkey. It does not prove the reported run happened. There is no game server and no replay verification.
+### Verifier
+
+`VERIFIER_SECRET_KEY` is a 32-byte hex key from the environment. Never commit or print it in docs as a real value.
+
+The verifier:
+
+1. Issues a single-use seed bound to the player's pubkey and level after a signed challenge.
+2. Receives moves live and checks ticks against server time.
+3. Replays the input log through the shared deterministic engine.
+4. Publishes a verifier-signed kind `30081` result, or flags the run and keeps it off the board.
+
+Seeds jitter wave delay and interval. A copied tape from another seed should not be assumed to win, while a sound Level 1 defense still clears.
+
+Flags include live-log mismatch, replay failure, inhuman placement gaps, ticks ahead of server time, near-identical tapes across accounts, and web-of-trust failures. Similarity flags apply only to longer tapes, so a short shared opening such as Level 1's single placement is not treated as copied bot play. Maintainers read `GET /flags` or `data/flags.json`.
+
+Optional `WOT_MODE` values: `allowlist`, `trust-root` (player follows the root), `follows-root` (root follows the player). Optional `POW_DIFFICULTY` requires NIP-13 bits on the start auth event.
+
+Run locally with `npm run relay:local` and `npm run verifier`. Point the game at `VITE_VERIFIER_URL` and `VITE_VERIFIER_PUBKEYS`. Deploy the verifier as a Node 22 process with those environment variables and a private flags endpoint.
+
+If the verifier is down, the game marks the run unverified and leaves ranked rows unchanged.
+
+There is no rewards system. Real-money rewards would still need caps and review.
 
 ## Milestone plan
 

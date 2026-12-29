@@ -36,9 +36,12 @@ export class GameSession {
   private defenses: PlacedDefense[] = [];
   private attackers: LiveAttacker[] = [];
 
-  constructor(level: LevelDef, catalogs: Catalogs) {
+  readonly seed: string | null;
+
+  constructor(level: LevelDef, catalogs: Catalogs, seed: string | null = null) {
     this.level = level;
     this.catalogs = catalogs;
+    this.seed = seed;
     this.credits = level.startingCredits;
     this.coreHp = level.coreHp;
   }

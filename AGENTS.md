@@ -19,13 +19,14 @@ Do not publish or deploy unless the owner asks.
 - Unit stats and Bitcoin-themed names live in `src/content/catalog.ts`.
 - Browser UI lives in `src/app`. Canvas sprites are in `src/app/sprites.ts` and `src/app/render.ts`. Briefing diagrams are in `src/app/diagrams.ts`.
 - Nostr schema, scoring, signers, relays, and leaderboard live in `src/nostr`. Do not import DOM from those modules except `identity.ts`.
-- Tests live in `tests/` and target core logic and Nostr rules. Use the fake relay and local signer. Do not publish test events to public relays.
+- Replay, seeds, and the verifier live in `src/core` and `src/verifier`. Client and verifier must share the same tick, seed, and replay code.
+- Tests live in `tests/` and target core logic, Nostr rules, and anti-cheat. Use the fake relay and local signer. Do not publish test events to public relays.
 - Prefer small modules and explicit types over a game engine.
 - Keep hint rules in `src/core/hints.ts`. Do not auto-display hint text.
 - Keep briefing copy in the level files so another agent can edit history, mitigation, and sources without touching combat code.
 - Use only real, verified sources in briefings. Prefer the original paper, Bitcoin Core documentation and release notes, BIPs, or Bitcoin Optech. If an attack is theoretical, only researched, or only a concentration scare, say so in `occurrence` and `occurrenceNote`.
 - Run `npm run check` before considering a change finished.
-- Do not commit secrets. There is no backend.
+- Do not commit secrets. The verifier signing key comes only from `VERIFIER_SECRET_KEY`.
 - Art is original canvas/SVG drawing. See [ASSETS.md](ASSETS.md).
 
 ## Hint rule (owner-confirmed)
@@ -49,7 +50,11 @@ The pre-level briefing is **not** a hint. It is shown before play and does not c
 - Record `hintUsed` as data only. Do not add a hint-based bonus, penalty, badge, or leaderboard effect unless the owner asks.
 - Keep guest and offline play working. Sync after sign-in. Handle relay failure without wiping local progress.
 - Tell the player that published events are public. Batch publishes so signers are not prompted on every click.
-- There is still no backend. Relays are configurable public relays with the documented defaults.
+- Ranked results require the verifier. If it is absent or down, play continues and is marked unverified.
+- The leaderboard counts only verifier-signed kind `30081` events. Ignore player-posted scores.
+- Flag suspicious runs, keep them off the public board, and record a review reason.
+- Do not add a rewards system or hint-based rewards. Real-money rewards would still need caps and review.
+- Relays stay configurable. The verifier is the ranked-run service.
 
 ## Briefing rule
 
@@ -76,8 +81,9 @@ Do not invent incidents, dates, or citations.
 - Core session: placement, pathing, waves, combat, win/loss.
 - Hint unlock state: disabled until first fail, then player-checked, persisted for retries.
 - Playable browser loop: level select, briefing, canvas, HUD, pause, retry, hint button.
-- Nostr sign-in, public profile, local-plus-relay progress, and a signature-checked leaderboard.
-- Tests for pathfinding, session outcomes, level validation, briefing data, hint rules, and Nostr schema/sync.
+- Nostr sign-in, public profile, local-plus-relay progress, and a verifier-backed leaderboard.
+- Deterministic replay, seeded ranked runs, live move checks, and reviewable flags.
+- Tests for pathfinding, session outcomes, level validation, briefing data, hint rules, Nostr schema/sync, and anti-cheat.
 
 ## What remains
 
@@ -86,7 +92,7 @@ Work in this order unless the owner changes priorities:
 1. Confirm `npm install` and `npm run check` succeed.
 2. Play every level in the browser. Balance is a first pass; later levels may be too hard or too easy.
 3. Selling defenses, upgrades, audio, and a campaign lock are still open.
-4. Hint-based scoring or rewards stay out unless the owner asks.
+4. Hint-based scoring or rewards stay out unless the owner asks. Real-money rewards would still need caps and review.
 5. Keep briefing sources current if a cited page moves. Do not replace a primary source with an unsourced summary.
 6. Do not add automatic hint popups or extra fail thresholds unless the owner asks.
 
@@ -96,7 +102,7 @@ Work in this order unless the owner changes priorities:
 2. Run `npm install` and `npm run check`.
 3. Open `src/content/levels/index.ts`, one level file, `src/core/hints.ts`, and `src/nostr/schema.ts`.
 4. Start the dev server, open Level 1, read the briefing, fail the level, confirm the hint button enables, check the hint, retry, and confirm the hint stays available.
-5. Confirm guest play still works. Open Sign in and confirm the game never asks for an nsec. For relay work, run `npm run relay:local` and point Relays at `ws://127.0.0.1:7777`.
+5. Confirm guest play still works. Open Sign in and confirm the game never asks for an nsec. For ranked work, run `npm run relay:local` and `npm run verifier` with `VERIFIER_SECRET_KEY` set, then point the game at the local relay and verifier.
 6. Then play Levels 2–10 and tune `src/content/catalog.ts` or the level files if a layout cannot be won.
 
 ## Commands
@@ -106,4 +112,5 @@ npm install
 npm run dev
 npm run check
 npm run relay:local
+npm run verifier
 ```
