@@ -1,0 +1,67 @@
+:root {
+  color-scheme: dark;
+  --bg: #0e141b;
+  --panel: #17202b;
+  --line: #2b3b4d;
+  --text: #e7eef6;
+  --muted: #9aadc0;
+  --accent: #6cb6ff;
+  --good: #7dcea0;
+  --bad: #e07a7a;
+  --warn: #e0c07a;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#app {
+  min-height: 100vh;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+button {
+  background: #223246;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: #1d4f7a;
+  border-color: #3d7eaf;
+}
+
+.boot {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1.25rem;
+}
+
+.boot p {
+  color: var(--muted);
+}
