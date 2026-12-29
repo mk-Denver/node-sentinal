@@ -1,23 +1,77 @@
+import { nip19 } from "nostr-tools";
+import { verifyEvent } from "nostr-tools/pure";
+import type { EventTemplate, VerifiedEvent } from "nostr-tools/pure";
 import { CATALOGS } from "../content/catalog";
 import { LEVELS, getLevel } from "../content/levels";
 import { GameSession, HintBook } from "../core";
 import type { GameSnapshot, LevelDef } from "../core/types";
+import { DEFAULT_RELAYS, SYNC_DEBOUNCE_MS } from "../nostr/constants";
+import {
+  connectBunker,
+  createNip07Signer,
+  hasNip07,
+  nip07Session,
+  restoreBunker,
+  sessionFromBunker,
+} from "../nostr/identity";
+import { loadLeaderboard } from "../nostr/leaderboard";
+import { fetchProfiles, fallbackProfile } from "../nostr/profile";
+import { hintUnlockedIds, recordAttempt, recordHintUsed } from "../nostr/progress";
+import { PoolRelayClient, parseRelayList } from "../nostr/relays";
+import { totalsFor } from "../nostr/score";
+import { mergeProgress } from "../nostr/progress";
+import { sanitizeProgress } from "../nostr/validate-progress";
+import { publishProgress, restoreProgress } from "../nostr/sync";
+import type {
+  EventSigner,
+  LeaderboardRow,
+  PlayerProfile,
+  SavedSignerSession,
+} from "../nostr/types";
 import { briefingDiagramSvg, OCCURRENCE_LABELS } from "./diagrams";
+import { escapeHtml } from "./html";
 import { drawGame, hitNode, PLAYFIELD, type BurstFlash, type RenderFx, type ShotFlash } from "./render";
-import { loadHintUnlocks, saveHintUnlocks } from "./storage";
+import {
+  loadProgress,
+  loadPublishNoticeSeen,
+  loadRelays,
+  loadSignerSession,
+  saveProgress,
+  savePublishNoticeSeen,
+  saveRelays,
+  saveSignerSession,
+} from "./storage";
+
+type Screen = "levels" | "briefing" | "play" | "signin" | "profile" | "leaderboard" | "relays";
 
 export function mountApp(root: HTMLElement): void {
-  const hints = new HintBook(loadHintUnlocks());
+  let progress = loadProgress();
+  let hints = new HintBook(hintUnlockedIds(progress));
   let session: GameSession | null = null;
   let level: LevelDef | null = null;
   let selectedDefenseId = "pulse";
   let selectedNodeId: string | null = null;
   let hintOpen = false;
+  let hintUsedThisAttempt = false;
+  let attemptRecorded = false;
   let lastMessage = "";
   let lastTime = 0;
   let previous: GameSnapshot | null = null;
   let hudStamp = "";
+  let screen: Screen = "levels";
+  let relays = loadRelays();
+  let signer: EventSigner | null = null;
+  let signerSession: SavedSignerSession | null = loadSignerSession();
+  let profile: PlayerProfile | null = signerSession ? fallbackProfile(signerSession.pubkey) : null;
+  let syncStatus = signerSession ? "Signed in. Progress is local until the next sync." : "Playing as a guest. Progress stays on this device.";
+  let signInError = "";
+  let bunkerInput = "";
+  let leaderboardRows: LeaderboardRow[] = [];
+  let leaderboardStatus = "Open the leaderboard to read public standing events.";
+  let syncTimer: number | null = null;
+  let publishNotice = "";
   const fx: RenderFx = { time: 0, shots: [], bursts: [], coreFlash: 0 };
+  const relayClient = new PoolRelayClient();
 
   root.innerHTML = `
     <div class="shell">
@@ -29,10 +83,20 @@ export function mountApp(root: HTMLElement): void {
             <p class="muted">Hold the ledger. Full nodes, miners, and confirmations against network threats.</p>
           </div>
         </div>
-        <button type="button" data-action="levels">Campaign</button>
+        <div class="topbar-actions">
+          <button type="button" data-action="levels">Campaign</button>
+          <button type="button" data-action="leaderboard">Leaderboard</button>
+          <button type="button" data-action="relays">Relays</button>
+          <button type="button" class="identity-chip" data-action="account" data-account-chip>Guest</button>
+        </div>
       </header>
+      <p class="sync-banner" data-sync-banner></p>
       <section class="level-select" data-screen="levels"></section>
       <section class="briefing hidden" data-screen="briefing"></section>
+      <section class="panel-screen hidden" data-screen="signin"></section>
+      <section class="panel-screen hidden" data-screen="profile"></section>
+      <section class="panel-screen hidden" data-screen="leaderboard"></section>
+      <section class="panel-screen hidden" data-screen="relays"></section>
       <section class="play hidden" data-screen="play">
         <div class="stage">
           <canvas width="${PLAYFIELD.width}" height="${PLAYFIELD.height}"></canvas>
@@ -43,13 +107,34 @@ export function mountApp(root: HTMLElement): void {
     </div>
   `;
 
-  const levelScreen = root.querySelector<HTMLElement>("[data-screen=levels]");
-  const briefingScreen = root.querySelector<HTMLElement>("[data-screen=briefing]");
-  const playScreen = root.querySelector<HTMLElement>("[data-screen=play]");
+  const screens = {
+    levels: root.querySelector<HTMLElement>("[data-screen=levels]"),
+    briefing: root.querySelector<HTMLElement>("[data-screen=briefing]"),
+    play: root.querySelector<HTMLElement>("[data-screen=play]"),
+    signin: root.querySelector<HTMLElement>("[data-screen=signin]"),
+    profile: root.querySelector<HTMLElement>("[data-screen=profile]"),
+    leaderboard: root.querySelector<HTMLElement>("[data-screen=leaderboard]"),
+    relays: root.querySelector<HTMLElement>("[data-screen=relays]"),
+  };
   const canvas = root.querySelector<HTMLCanvasElement>("canvas");
   const hud = root.querySelector<HTMLElement>(".hud");
   const endBanner = root.querySelector<HTMLElement>("[data-end]");
-  if (!levelScreen || !briefingScreen || !playScreen || !canvas || !hud || !endBanner) {
+  const accountChip = root.querySelector<HTMLElement>("[data-account-chip]");
+  const syncBanner = root.querySelector<HTMLElement>("[data-sync-banner]");
+  if (
+    !screens.levels ||
+    !screens.briefing ||
+    !screens.play ||
+    !screens.signin ||
+    !screens.profile ||
+    !screens.leaderboard ||
+    !screens.relays ||
+    !canvas ||
+    !hud ||
+    !endBanner ||
+    !accountChip ||
+    !syncBanner
+  ) {
     throw new Error("App layout failed to mount");
   }
   const ctx = canvas.getContext("2d");
@@ -57,10 +142,160 @@ export function mountApp(root: HTMLElement): void {
     throw new Error("Canvas 2D is unavailable");
   }
 
+  const persistProgress = (): void => {
+    progress = sanitizeProgress(progress);
+    saveProgress(progress);
+    hints = new HintBook(hintUnlockedIds(progress));
+  };
+
+  const authWithSigner = async (template: EventTemplate): Promise<VerifiedEvent> => {
+    if (!signer) {
+      throw new Error("No signer is available for relay AUTH");
+    }
+    const signed = await signer.signEvent(template);
+    if (!verifyEvent(signed)) {
+      throw new Error("Signer returned an invalid AUTH event");
+    }
+    return signed;
+  };
+
+  const refreshChrome = (): void => {
+    if (profile && signerSession) {
+      accountChip.innerHTML = `
+        ${profile.picture ? `<img src="${escapeHtml(profile.picture)}" alt="" />` : `<span class="chip-fallback">${escapeHtml(profile.name.slice(0, 1))}</span>`}
+        <span>${escapeHtml(profile.name)}</span>
+      `;
+    } else {
+      accountChip.textContent = "Sign in";
+    }
+    syncBanner.textContent = syncStatus;
+  };
+
   const hideAll = (): void => {
-    levelScreen.classList.add("hidden");
-    briefingScreen.classList.add("hidden");
-    playScreen.classList.add("hidden");
+    for (const node of Object.values(screens)) {
+      node?.classList.add("hidden");
+    }
+  };
+
+  const showScreen = (next: Screen): void => {
+    screen = next;
+    hideAll();
+    screens[next]?.classList.remove("hidden");
+    refreshChrome();
+  };
+
+  const schedulePublish = (): void => {
+    if (!signer) {
+      syncStatus = "Saved locally. Sign in to publish progress as public Nostr events.";
+      refreshChrome();
+      return;
+    }
+    if (syncTimer !== null) {
+      window.clearTimeout(syncTimer);
+    }
+    syncStatus = "Progress changed. Waiting to publish a single signed snapshot.";
+    refreshChrome();
+    syncTimer = window.setTimeout(() => {
+      void syncNow();
+    }, SYNC_DEBOUNCE_MS);
+  };
+
+  const syncNow = async (): Promise<void> => {
+    if (!signer) {
+      syncStatus = "Playing as a guest. Progress stays on this device.";
+      refreshChrome();
+      return;
+    }
+    if (relays.length === 0) {
+      syncStatus = "No relays configured. Progress stays local until you add a relay.";
+      refreshChrome();
+      return;
+    }
+    syncStatus = "Syncing signed progress with relays…";
+    refreshChrome();
+    try {
+      const pubkey = await signer.getPublicKey();
+      const restored = await restoreProgress(relayClient, relays, pubkey);
+      if (restored.progress) {
+        progress = mergeProgress(progress, restored.progress);
+        persistProgress();
+      }
+      const published = await publishProgress(relayClient, relays, signer, progress);
+      if (published.published) {
+        savePublishNoticeSeen();
+        syncStatus = "Published public progress and standing events to relays.";
+      } else {
+        syncStatus = `Relay sync failed. Local progress is kept. ${published.errors[0] ?? restored.errors[0] ?? ""}`.trim();
+      }
+    } catch (error) {
+      syncStatus = `Relay sync failed. Local progress is kept. ${error instanceof Error ? error.message : ""}`.trim();
+    }
+    refreshChrome();
+    if (screen === "profile") {
+      renderProfile();
+    }
+    if (screen === "levels") {
+      renderLevels();
+    }
+  };
+
+  const loadProfile = async (pubkey: string): Promise<void> => {
+    profile = fallbackProfile(pubkey);
+    refreshChrome();
+    if (relays.length === 0) {
+      return;
+    }
+    const profiles = await fetchProfiles(relayClient, relays, [pubkey]);
+    profile = profiles.get(pubkey) ?? fallbackProfile(pubkey);
+    refreshChrome();
+    if (screen === "profile") {
+      renderProfile();
+    }
+  };
+
+  const attachSigner = async (next: EventSigner, saved: SavedSignerSession): Promise<void> => {
+    signer = next;
+    signerSession = saved;
+    saveSignerSession(saved);
+    relayClient.setAuthSigner(authWithSigner);
+    await loadProfile(saved.pubkey);
+    publishNotice = loadPublishNoticeSeen()
+      ? ""
+      : "Campaign progress and leaderboard standings are published as public Nostr events. Anyone can read them.";
+    syncStatus = "Signed in. Restoring progress from relays…";
+    refreshChrome();
+    await syncNow();
+    showProfile();
+  };
+
+  const renderLevels = (): void => {
+    const totals = totalsFor(progress);
+    screens.levels!.innerHTML = `
+      <div class="hero">
+        <p class="eyebrow">Bitcoin network campaign</p>
+        <h2>Defend the ledger</h2>
+        <p class="muted">Each watch covers one attack the Bitcoin network has faced or that researchers have studied. Read the briefing, then place defenses. A hint stays locked until you fail that level.</p>
+        <p class="muted">Completed ${totals.levelsCompleted} / ${LEVELS.length} · score ${totals.score} · attempts ${totals.attempts}. Guest progress stays in this browser until you sign in with Nostr.</p>
+      </div>
+      <div class="level-grid">
+        ${LEVELS.map((entry) => {
+          const record = progress.levels[entry.id];
+          const status = record?.completed
+            ? `cleared · best ${record.best?.score ?? 0}`
+            : record?.attempts
+              ? `${record.attempts} attempt${record.attempts === 1 ? "" : "s"}`
+              : entry.difficulty;
+          return `
+            <button type="button" class="level-card" data-brief="${entry.id}">
+              <span class="level-index">Watch ${entry.index}</span>
+              <strong>${entry.name}</strong>
+              <span>${entry.briefing.attackName}</span>
+              <em>${status}${hints.isEnabled(entry.id) ? " · hint unlocked" : ""}</em>
+            </button>
+          `;
+        }).join("")}
+      </div>
+    `;
   };
 
   const showLevels = (): void => {
@@ -68,37 +303,17 @@ export function mountApp(root: HTMLElement): void {
     level = null;
     hintOpen = false;
     previous = null;
-    hideAll();
-    levelScreen.classList.remove("hidden");
-    levelScreen.innerHTML = `
-      <div class="hero">
-        <p class="eyebrow">Bitcoin network campaign</p>
-        <h2>Defend the ledger</h2>
-        <p class="muted">Each watch covers one attack the Bitcoin network has faced or that researchers have studied. Read the briefing, then place defenses. A hint stays locked until you fail that level.</p>
-      </div>
-      <div class="level-grid">
-        ${LEVELS.map(
-          (entry) => `
-            <button type="button" class="level-card" data-brief="${entry.id}">
-              <span class="level-index">Watch ${entry.index}</span>
-              <strong>${entry.name}</strong>
-              <span>${entry.briefing.attackName}</span>
-              <em>${entry.difficulty}${hints.isEnabled(entry.id) ? " · hint unlocked" : ""}</em>
-            </button>
-          `,
-        ).join("")}
-      </div>
-    `;
+    showScreen("levels");
+    renderLevels();
   };
 
   const showBriefing = (levelId: string): void => {
     level = getLevel(levelId);
     session = null;
     hintOpen = false;
-    hideAll();
-    briefingScreen.classList.remove("hidden");
+    showScreen("briefing");
     const briefing = level.briefing;
-    briefingScreen.innerHTML = `
+    screens.briefing!.innerHTML = `
       <article class="briefing-card">
         <p class="eyebrow">Watch ${level.index} briefing</p>
         <h2>${level.name}</h2>
@@ -131,19 +346,180 @@ export function mountApp(root: HTMLElement): void {
     `;
   };
 
+  const renderSignIn = (): void => {
+    screens.signin!.innerHTML = `
+      <article class="briefing-card account-card">
+        <p class="eyebrow">Nostr account</p>
+        <h2>Sign in with your Nostr identity</h2>
+        <p class="muted">The game never asks for an nsec private key. Use a browser signer or a remote bunker. You can keep playing as a guest.</p>
+        <p class="notice">Signed progress, hint use, and leaderboard standings are published as <strong>public</strong> Nostr events. Relays and other people can read them.</p>
+        ${signInError ? `<p class="bad">${escapeHtml(signInError)}</p>` : ""}
+        <div class="account-actions">
+          <button type="button" class="primary" data-action="nip07">${hasNip07() ? "Sign in with browser extension" : "Look for a NIP-07 signer"}</button>
+          <p class="muted">${hasNip07() ? "A NIP-07 signer is available in this browser." : "No NIP-07 signer detected. Install a browser extension such as nos2x or Alby, then retry."}</p>
+        </div>
+        <label class="field">
+          <span>NIP-46 remote signer</span>
+          <input type="text" data-bunker-input placeholder="bunker://…" value="${escapeHtml(bunkerInput)}" autocomplete="off" />
+        </label>
+        <div class="briefing-actions">
+          <button type="button" data-action="guest">Continue as guest</button>
+          <button type="button" class="primary" data-action="nip46">Connect bunker</button>
+        </div>
+      </article>
+    `;
+  };
+
+  const showSignIn = (): void => {
+    signInError = "";
+    showScreen("signin");
+    renderSignIn();
+  };
+
+  const renderProfile = (): void => {
+    const totals = totalsFor(progress);
+    const npub = signerSession ? nip19.npubEncode(signerSession.pubkey) : "";
+    screens.profile!.innerHTML = `
+      <article class="briefing-card account-card">
+        <p class="eyebrow">Signed-in player</p>
+        <div class="profile-head">
+          ${profile?.picture ? `<img class="avatar" src="${escapeHtml(profile.picture)}" alt="" />` : `<span class="avatar fallback">${escapeHtml((profile?.name ?? "N").slice(0, 1))}</span>`}
+          <div>
+            <h2>${escapeHtml(profile?.name ?? "Signed in")}</h2>
+            ${profile?.nip05 ? `<p class="muted">${escapeHtml(profile.nip05)}</p>` : ""}
+            <p class="mono">${escapeHtml(npub)}</p>
+          </div>
+        </div>
+        ${profile?.about ? `<p>${escapeHtml(profile.about)}</p>` : ""}
+        ${publishNotice ? `<p class="notice">${escapeHtml(publishNotice)}</p>` : `<p class="notice">Published campaign events are public. Signatures prove who wrote a result, not that the run was honest.</p>`}
+        <dl class="stat-grid">
+          <div><dt>Score</dt><dd>${totals.score}</dd></div>
+          <div><dt>Cleared</dt><dd>${totals.levelsCompleted} / ${LEVELS.length}</dd></div>
+          <div><dt>Attempts</dt><dd>${totals.attempts}</dd></div>
+          <div><dt>Hints used</dt><dd>${totals.hintsUsed}</dd></div>
+        </dl>
+        <h3>Level progress</h3>
+        <ul class="progress-list">
+          ${LEVELS.map((entry) => {
+            const record = progress.levels[entry.id];
+            const detail = record
+              ? `${record.completed ? "cleared" : "open"} · ${record.attempts} attempts · hint ${record.hintUnlocked ? (record.hintUsed ? "used" : "unlocked") : "locked"}${record.best ? ` · best ${record.best.score}` : ""}`
+              : "not attempted";
+            return `<li><strong>Watch ${entry.index}</strong> ${escapeHtml(entry.name)}<span>${escapeHtml(detail)}</span></li>`;
+          }).join("")}
+        </ul>
+        <div class="briefing-actions">
+          <button type="button" data-action="signout">Sign out</button>
+          <button type="button" data-action="sync">Sync now</button>
+          <button type="button" class="primary" data-action="levels">Campaign</button>
+        </div>
+      </article>
+    `;
+  };
+
+  const showProfile = (): void => {
+    if (!signerSession) {
+      showSignIn();
+      return;
+    }
+    showScreen("profile");
+    renderProfile();
+  };
+
+  const renderLeaderboard = (): void => {
+    screens.leaderboard!.innerHTML = `
+      <article class="briefing-card account-card">
+        <p class="eyebrow">Public standings</p>
+        <h2>Leaderboard</h2>
+        <p class="muted">Ranked by campaign score, then levels cleared. Score sums each cleared watch: 400 + 100×level + 50×ledger HP + credits + a small time bonus. Hint use is recorded and does not change rank.</p>
+        <p class="notice">These rows come from signed public events. The game checks signatures, schema, and plausible bounds. It cannot prove a client told the truth about a run.</p>
+        <p class="muted">${escapeHtml(leaderboardStatus)}</p>
+        ${
+          leaderboardRows.length === 0
+            ? `<p>No valid standing events are on the configured relays yet.</p>`
+            : `<ol class="leaderboard">
+                ${leaderboardRows
+                  .map(
+                    (row) => `
+                      <li>
+                        <span class="rank">${row.rank}</span>
+                        ${row.profile.picture ? `<img src="${escapeHtml(row.profile.picture)}" alt="" />` : `<span class="chip-fallback">${escapeHtml(row.profile.name.slice(0, 1))}</span>`}
+                        <div>
+                          <strong>${escapeHtml(row.profile.name)}</strong>
+                          <span class="muted">${escapeHtml(nip19.npubEncode(row.pubkey))}</span>
+                        </div>
+                        <em>${row.standing.score} pts · ${row.standing.levelsCompleted} cleared · ${row.standing.hintsUsed} hints</em>
+                      </li>
+                    `,
+                  )
+                  .join("")}
+              </ol>`
+        }
+        <div class="briefing-actions">
+          <button type="button" data-action="refresh-board">Refresh</button>
+          <button type="button" class="primary" data-action="levels">Campaign</button>
+        </div>
+      </article>
+    `;
+  };
+
+  const showLeaderboard = async (): Promise<void> => {
+    showScreen("leaderboard");
+    leaderboardStatus = relays.length === 0 ? "No relays configured." : "Reading standing events from relays…";
+    renderLeaderboard();
+    if (relays.length === 0) {
+      leaderboardRows = [];
+      renderLeaderboard();
+      return;
+    }
+    const loaded = await loadLeaderboard(relayClient, relays);
+    leaderboardRows = loaded.rows;
+    leaderboardStatus =
+      loaded.errors.length > 0
+        ? `Loaded ${loaded.rows.length} players. Some relays failed: ${loaded.errors[0]}`
+        : `Loaded ${loaded.rows.length} signed standing${loaded.rows.length === 1 ? "" : "s"}.`;
+    if (screen === "leaderboard") {
+      renderLeaderboard();
+    }
+  };
+
+  const renderRelays = (): void => {
+    screens.relays!.innerHTML = `
+      <article class="briefing-card account-card">
+        <p class="eyebrow">Relay list</p>
+        <h2>Configurable public relays</h2>
+        <p class="muted">One wss URL per line. Leave the list empty to stay offline. Defaults are public relays; this game has no backend.</p>
+        <label class="field">
+          <span>Relays</span>
+          <textarea data-relay-input rows="6">${escapeHtml(relays.join("\n"))}</textarea>
+        </label>
+        <div class="briefing-actions">
+          <button type="button" data-action="reset-relays">Restore defaults</button>
+          <button type="button" class="primary" data-action="save-relays">Save relays</button>
+        </div>
+      </article>
+    `;
+  };
+
+  const showRelays = (): void => {
+    showScreen("relays");
+    renderRelays();
+  };
+
   const startLevel = (levelId: string): void => {
     level = getLevel(levelId);
     session = new GameSession(level, CATALOGS);
     selectedDefenseId = level.allowedDefenseIds[0] ?? "pulse";
     selectedNodeId = null;
     hintOpen = false;
+    hintUsedThisAttempt = false;
+    attemptRecorded = false;
     previous = session.snapshot();
     fx.shots = [];
     fx.bursts = [];
     fx.coreFlash = 0;
     lastMessage = "Place defenses on full nodes, then start the wave.";
-    hideAll();
-    playScreen.classList.remove("hidden");
+    showScreen("play");
     endBanner.classList.add("hidden");
     renderHud();
   };
@@ -221,15 +597,30 @@ export function mountApp(root: HTMLElement): void {
     }
   };
 
-  const recordIfLost = (): void => {
-    if (!session || !level) {
+  const recordFinishedAttempt = (outcome: "won" | "lost"): void => {
+    if (!session || !level || attemptRecorded) {
       return;
     }
-    if (session.snapshot().phase === "lost" && !hints.isEnabled(level.id)) {
-      hints.recordFailure(level.id);
-      saveHintUnlocks(hints.enabledLevelIds());
+    const snapshot = session.snapshot();
+    attemptRecorded = true;
+    progress = recordAttempt(
+      progress,
+      {
+        levelId: level.id,
+        outcome,
+        coreHp: snapshot.coreHp,
+        coreMaxHp: snapshot.coreMaxHp,
+        credits: snapshot.credits,
+        elapsedMs: Math.round(snapshot.elapsed * 1000),
+        hintUsed: hintUsedThisAttempt,
+      },
+      Math.floor(Date.now() / 1000),
+    );
+    persistProgress();
+    if (outcome === "lost") {
       lastMessage = "Level failed. You can check the hint now, or retry without it.";
     }
+    schedulePublish();
   };
 
   const collectFx = (snapshot: GameSnapshot, dt: number): void => {
@@ -334,11 +725,12 @@ export function mountApp(root: HTMLElement): void {
     collectFx(snapshot, dt);
     const after = snapshot.phase;
     if (before !== "lost" && after === "lost") {
-      recordIfLost();
+      recordFinishedAttempt("lost");
       renderHud();
     } else if (before !== after) {
       if (after === "won") {
         lastMessage = "Watch clear. The ledger held.";
+        recordFinishedAttempt("won");
       } else if (after === "prep") {
         lastMessage = "Wave clear. Place more defenses or start the next wave.";
       }
@@ -347,6 +739,47 @@ export function mountApp(root: HTMLElement): void {
       renderHud();
     }
     drawGame(ctx, level, snapshot, CATALOGS, selectedNodeId, fx);
+  };
+
+  const signInNip07 = async (): Promise<void> => {
+    signInError = "";
+    try {
+      if (!hasNip07()) {
+        throw new Error("No NIP-07 signer found. Install a browser extension, or use a NIP-46 bunker URI.");
+      }
+      const next = createNip07Signer();
+      const pubkey = await next.getPublicKey();
+      await attachSigner(next, nip07Session(pubkey));
+    } catch (error) {
+      signInError = error instanceof Error ? error.message : "NIP-07 sign-in failed";
+      renderSignIn();
+    }
+  };
+
+  const signInNip46 = async (): Promise<void> => {
+    const input = root.querySelector<HTMLInputElement>("[data-bunker-input]");
+    bunkerInput = input?.value.trim() ?? bunkerInput;
+    signInError = "";
+    try {
+      const connected = await connectBunker(bunkerInput);
+      await attachSigner(connected.signer, sessionFromBunker(connected.session));
+    } catch (error) {
+      signInError = error instanceof Error ? error.message : "Bunker connection failed";
+      renderSignIn();
+    }
+  };
+
+  const signOut = async (): Promise<void> => {
+    if (signer) {
+      await signer.close();
+    }
+    signer = null;
+    signerSession = null;
+    profile = null;
+    saveSignerSession(null);
+    relayClient.setAuthSigner(null);
+    syncStatus = "Signed out. Local progress stays on this device.";
+    showLevels();
   };
 
   root.addEventListener("click", (event) => {
@@ -360,6 +793,61 @@ export function mountApp(root: HTMLElement): void {
     const defenseId = target.closest<HTMLElement>("[data-defense]")?.dataset.defense;
 
     if (action === "levels") {
+      showLevels();
+      return;
+    }
+    if (action === "account") {
+      if (signerSession) {
+        showProfile();
+      } else {
+        showSignIn();
+      }
+      return;
+    }
+    if (action === "leaderboard") {
+      void showLeaderboard();
+      return;
+    }
+    if (action === "relays") {
+      showRelays();
+      return;
+    }
+    if (action === "guest") {
+      showLevels();
+      return;
+    }
+    if (action === "nip07") {
+      void signInNip07();
+      return;
+    }
+    if (action === "nip46") {
+      void signInNip46();
+      return;
+    }
+    if (action === "signout") {
+      void signOut();
+      return;
+    }
+    if (action === "sync") {
+      void syncNow();
+      return;
+    }
+    if (action === "refresh-board") {
+      void showLeaderboard();
+      return;
+    }
+    if (action === "reset-relays") {
+      relays = [...DEFAULT_RELAYS];
+      saveRelays(relays);
+      renderRelays();
+      return;
+    }
+    if (action === "save-relays") {
+      const input = root.querySelector<HTMLTextAreaElement>("[data-relay-input]");
+      relays = parseRelayList(input?.value ?? "");
+      saveRelays(relays);
+      syncStatus = relays.length === 0 ? "Relay list cleared. The game stays offline." : `Using ${relays.length} relay${relays.length === 1 ? "" : "s"}.`;
+      refreshChrome();
       showLevels();
       return;
     }
@@ -405,6 +893,12 @@ export function mountApp(root: HTMLElement): void {
         lastMessage = "The hint unlocks after you fail this level.";
       } else {
         hintOpen = !hintOpen;
+        if (hintOpen) {
+          hintUsedThisAttempt = true;
+          progress = recordHintUsed(progress, level.id, Math.floor(Date.now() / 1000));
+          persistProgress();
+          schedulePublish();
+        }
         lastMessage = hintOpen ? "Hint opened." : "Hint closed.";
       }
       renderHud();
@@ -431,7 +925,7 @@ export function mountApp(root: HTMLElement): void {
   });
 
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !briefingScreen.classList.contains("hidden") && level) {
+    if (event.key === "Enter" && !screens.briefing!.classList.contains("hidden") && level) {
       startLevel(level.id);
       return;
     }
@@ -450,13 +944,58 @@ export function mountApp(root: HTMLElement): void {
     if (event.key === "h" || event.key === "H") {
       if (hints.isEnabled(level.id)) {
         hintOpen = !hintOpen;
+        if (hintOpen) {
+          hintUsedThisAttempt = true;
+          progress = recordHintUsed(progress, level.id, Math.floor(Date.now() / 1000));
+          persistProgress();
+          schedulePublish();
+        }
         renderHud();
       }
     }
   });
 
+  const restoreSession = async (): Promise<void> => {
+    if (!signerSession) {
+      return;
+    }
+    try {
+      if (signerSession.method === "nip07") {
+        if (!hasNip07()) {
+          syncStatus = "Saved NIP-07 session found, but no browser signer is available.";
+          refreshChrome();
+          return;
+        }
+        const next = createNip07Signer();
+        const pubkey = await next.getPublicKey();
+        if (pubkey !== signerSession.pubkey) {
+          saveSignerSession(null);
+          signerSession = null;
+          return;
+        }
+        signer = next;
+      } else if (signerSession.bunker) {
+        signer = await restoreBunker(signerSession.bunker);
+      }
+      if (!signer) {
+        return;
+      }
+      relayClient.setAuthSigner(authWithSigner);
+      await loadProfile(signerSession.pubkey);
+      syncStatus = "Restored Nostr session. Syncing progress…";
+      refreshChrome();
+      await syncNow();
+    } catch (error) {
+      syncStatus = `Could not restore the signer. ${error instanceof Error ? error.message : ""}`.trim();
+      refreshChrome();
+    }
+  };
+
+  persistProgress();
+  refreshChrome();
   showLevels();
   requestAnimationFrame(loop);
+  void restoreSession();
 }
 
 function hudKey(snapshot: GameSnapshot, hintOpen: boolean): string {

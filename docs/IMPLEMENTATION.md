@@ -15,6 +15,9 @@ The owner later asked for a Bitcoin-network theme, a briefing before each level,
 | Campaign | Ten authored levels, one attack theme each | Working assumption |
 | Hints | Disabled until the player fails that level once; then the player may check the hint; stays enabled on retries | Final owner instruction |
 | Platforms | Browser, TypeScript | Working assumption |
+| Accounts | Nostr identity via NIP-07 or NIP-46; guest play remains available | Owner-requested |
+| Progress | Signed Nostr events restore campaign state across devices | Owner-requested |
+| Leaderboard | Public standing events; signatures and bounds checked; scores are not tamper-proof | Owner-requested |
 
 This project is a game. Do not implement real network scanning, intrusion, exploit steps, or security products. Briefings must stay educational.
 
@@ -52,6 +55,8 @@ Each level is associated with one attack: double spending, race attacks, Finney 
 - Restart the level, which shows the briefing again.
 - After a fail, check that level’s hint.
 - Return to the level list.
+- Play as a guest, or sign in with Nostr and sync progress.
+- Open the leaderboard and relay list.
 
 Selling and upgrading are later work.
 
@@ -78,7 +83,8 @@ src/content  -->  src/core  -->  src/app
 
 - `src/content` has no game-loop state. It exports catalogs and `LevelDef` objects.
 - `src/core` loads a level, advances time, and answers queries. No DOM.
-- `src/app` owns the canvas, buttons, animation frame, and persistence of hint unlocks.
+- `src/app` owns the canvas, buttons, animation frame, local persistence, and Nostr screens.
+- `src/nostr` owns event schema, scoring, relay I/O, signers, and leaderboard ranking.
 - `src/main.ts` mounts the app.
 
 If the theme changes, edit content, briefing diagrams, and UI strings first. Change core only when a rule changes.
@@ -98,6 +104,7 @@ Presentation is a first-class part of the game. The playfield is not a set of un
 | `src/content/levels/*.ts` | One level each, including briefing data | Import `src/app` |
 | `src/app/diagrams.ts` | High-level briefing SVG diagrams | Store history text |
 | `src/app/sprites.ts` | Canvas drawings for nodes, defenses, threats | Know combat rules |
+| `src/nostr/*` | Event schema, scoring, relays, sign-in, leaderboard | Run combat or invent hint rewards |
 | `src/app/*` | Rendering, input, screens | Reimplement combat math |
 
 ## Data model
@@ -131,7 +138,7 @@ A `GameSession` holds:
 - spawn queue for the current wave
 - elapsed time
 
-Hint enablement is **not** stored on the session. A retry creates a new session. `HintBook` keeps unlocks across attempts.
+Hint enablement is **not** stored on the session. A retry creates a new session. `HintBook` keeps unlocks across attempts. Campaign progress, including hint unlocks, hint use, attempts, and best runs, is also stored locally and, after sign-in, as Nostr events.
 
 ### Catalogs
 
@@ -197,7 +204,7 @@ Rules:
 - First `lost` result for a level calls `recordFailure`.
 - Winning a level does not enable its hint.
 - Restarting or replaying keeps the unlock.
-- Persist unlocks in `localStorage` under a single key so a refresh still counts as a retry. Persistence is a scaffold choice; the owner may keep unlocks in memory only.
+- Persist unlocks in local progress so a refresh still counts as a retry. After Nostr sign-in, the same unlocks travel with the signed progress event.
 
 UI:
 
@@ -293,6 +300,89 @@ Coordinates use a 960×540 playfield.
 - **Defenses:** All four types.
 - **Hint:** “Save some credits for the last two waves. The Masked Miners and Heavy Blocks arrive after the swarm.”
 
+## Nostr accounts, progress, and leaderboard
+
+The game has no backend. Relays are the store.
+
+### Sign-in
+
+- NIP-07 `window.nostr` is the preferred browser path.
+- NIP-46 accepts a `bunker://` URI. The app stores a local client key for the bunker session. That key is not the player's identity key.
+- The UI never asks for an nsec.
+- Guest play stays available. Local progress can merge after sign-in.
+
+### Relays
+
+Defaults:
+
+- `wss://relay.damus.io`
+- `wss://nos.lol`
+- `wss://relay.primal.net`
+- `wss://relay.nostr.band`
+
+Players can edit the list. `VITE_NOSTR_RELAYS` can override defaults. An empty list stays offline. Relay errors leave local progress intact.
+
+For development, `npm run relay:local` serves `ws://127.0.0.1:7777`. Tests use `MemoryRelay` and must not publish to public relays.
+
+### Events
+
+Progress, kind `30078` (NIP-78):
+
+```json
+{
+  "kind": 30078,
+  "tags": [
+    ["d", "node-sentinel:progress:v1"],
+    ["t", "node-sentinel"],
+    ["client", "node-sentinel"]
+  ],
+  "content": "{\"schema\":\"node-sentinel.progress.v1\",\"updatedAt\":0,\"levels\":{}}"
+}
+```
+
+Each `levels[levelId]` record stores `attempts`, `wins`, `losses`, `completed`, `hintUnlocked`, `hintUsed`, and `best`. A best run stores `coreHp`, `coreMaxHp`, `credits`, `elapsedMs`, `hintUsed`, and recomputed `score`.
+
+Standing, kind `30079` (application-defined addressable kind):
+
+```json
+{
+  "kind": 30079,
+  "tags": [
+    ["d", "node-sentinel:standing:v1"],
+    ["t", "node-sentinel"],
+    ["client", "node-sentinel"],
+    ["score", "0"]
+  ],
+  "content": "{\"schema\":\"node-sentinel.standing.v1\",\"score\":0,\"levelsCompleted\":0,\"hintsUsed\":0,\"attempts\":0,\"updatedAt\":0}"
+}
+```
+
+Kind `30079` is public on purpose. NIP-78 asks relays to serve kind `30078` only to the authenticated author, so the leaderboard cannot depend on progress events.
+
+Profiles use kind `0`.
+
+Publishes happen after sign-in sync and after a finished attempt or hint check, debounced so the signer is not prompted on every click. The UI tells the player that published events are public.
+
+Two devices merge replaceable snapshots by taking the larger counters, unioning unlocks and hint-use flags, and keeping the better best run. This is not a full attempt log.
+
+### Scoring
+
+For each cleared level:
+
+`400 + 100 × level index + 50 × remaining ledger HP + remaining credits + max(0, 120 − elapsed seconds)`
+
+Campaign score is the sum of those best-run scores. Incomplete levels add 0.
+
+`hintUsed` is recorded and ignored by the score and by rank. Do not add a hint bonus, penalty, badge, or leaderboard effect unless the owner asks.
+
+Leaderboard order: score descending, then levels cleared descending, then pubkey ascending.
+
+### Trust limit
+
+The client verifies event signatures, required tags, schema, known level ids, and plausible bounds: ledger HP, credits, elapsed time, attempt counts, and score caps. Implausible or unsigned events are dropped.
+
+A valid signature proves the event came from that pubkey. It does not prove the reported run happened. There is no game server and no replay verification.
+
 ## Milestone plan
 
 ### M0 — Scaffold and docs
@@ -377,9 +467,11 @@ Acceptance:
 
 - Unit-test `src/core` in Node.
 - Validate every level file: unique node ids, edges point at real nodes, exactly one core, at least one entry, every wave entry can reach the core, allowed defenses exist, hint is non-empty, briefing is complete, sources use https.
-- Keep UI tests optional. Browser play is required for placement and hint controls.
+- Unit-test Nostr schema, scoring, merge, restore, and leaderboard ranking with `MemoryRelay` and `LocalSigner`.
+- Keep UI tests optional. Browser play is required for placement, hint controls, sign-in, profile, and leaderboard.
 - Do not snapshot canvas pixels.
+- Do not publish test events to public relays.
 
 ## Next agent start
 
-Follow [AGENTS.md](../AGENTS.md). If the playable loop is unfinished, implement M1 then M2 before adding extras.
+Follow [AGENTS.md](../AGENTS.md). If the playable loop is unfinished, implement M1 then M2 before adding extras. Keep the Nostr schema in this document aligned with `src/nostr`.
