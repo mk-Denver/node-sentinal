@@ -3,7 +3,8 @@ import { verifyEvent } from "nostr-tools/pure";
 import type { EventTemplate, VerifiedEvent } from "nostr-tools/pure";
 import { CATALOGS } from "../content/catalog";
 import { LEVELS, getLevel } from "../content/levels";
-import { GameSession, HintBook } from "../core";
+import { GameSession, HintBook, applySeed, TICK_DT } from "../core";
+import type { RunInput } from "../core/inputs";
 import type { GameSnapshot, LevelDef } from "../core/types";
 import { DEFAULT_RELAYS, SYNC_DEBOUNCE_MS } from "../nostr/constants";
 import {
@@ -30,6 +31,14 @@ import type {
 } from "../nostr/types";
 import { briefingDiagramSvg, OCCURRENCE_LABELS } from "./diagrams";
 import { escapeHtml } from "./html";
+import {
+  beginRankedRun,
+  configuredVerifierPubkeys,
+  finishRankedRun,
+  probeVerifier,
+  sendRankedInput,
+  type RankedRun,
+} from "./verifier-client";
 import { drawGame, hitNode, PLAYFIELD, type BurstFlash, type RenderFx, type ShotFlash } from "./render";
 import {
   loadProgress,
@@ -56,6 +65,11 @@ export function mountApp(root: HTMLElement): void {
   let attemptRecorded = false;
   let lastMessage = "";
   let lastTime = 0;
+  let tickAccumulator = 0;
+  let currentTick = 0;
+  let runInputs: RunInput[] = [];
+  let rankedRun: RankedRun | null = null;
+  let rankedNote = "Unverified run. Ranked results need the verifier.";
   let previous: GameSnapshot | null = null;
   let hudStamp = "";
   let screen: Screen = "levels";
@@ -432,11 +446,11 @@ export function mountApp(root: HTMLElement): void {
         <p class="eyebrow">Public standings</p>
         <h2>Leaderboard</h2>
         <p class="muted">Ranked by campaign score, then levels cleared. Score sums each cleared watch: 400 + 100×level + 50×ledger HP + credits + a small time bonus. Hint use is recorded and does not change rank.</p>
-        <p class="notice">These rows come from signed public events. The game checks signatures, schema, and plausible bounds. It cannot prove a client told the truth about a run.</p>
+        <p class="notice">Only verifier-signed replay results count. Player-posted scores are ignored. Flagged runs stay off this board.</p>
         <p class="muted">${escapeHtml(leaderboardStatus)}</p>
         ${
           leaderboardRows.length === 0
-            ? `<p>No valid standing events are on the configured relays yet.</p>`
+            ? `<p>No verifier-signed results are on the configured relays yet.</p>`
             : `<ol class="leaderboard">
                 ${leaderboardRows
                   .map(
@@ -465,19 +479,25 @@ export function mountApp(root: HTMLElement): void {
 
   const showLeaderboard = async (): Promise<void> => {
     showScreen("leaderboard");
-    leaderboardStatus = relays.length === 0 ? "No relays configured." : "Reading standing events from relays…";
+    const verifierPubkeys = configuredVerifierPubkeys();
+    leaderboardStatus =
+      relays.length === 0
+        ? "No relays configured."
+        : verifierPubkeys.length === 0
+          ? "No verifier pubkey is configured. Ranked rows stay hidden."
+          : "Reading verifier-signed results from relays…";
     renderLeaderboard();
-    if (relays.length === 0) {
+    if (relays.length === 0 || verifierPubkeys.length === 0) {
       leaderboardRows = [];
       renderLeaderboard();
       return;
     }
-    const loaded = await loadLeaderboard(relayClient, relays);
+    const loaded = await loadLeaderboard(relayClient, relays, verifierPubkeys);
     leaderboardRows = loaded.rows;
     leaderboardStatus =
       loaded.errors.length > 0
         ? `Loaded ${loaded.rows.length} players. Some relays failed: ${loaded.errors[0]}`
-        : `Loaded ${loaded.rows.length} signed standing${loaded.rows.length === 1 ? "" : "s"}.`;
+        : `Loaded ${loaded.rows.length} verified player${loaded.rows.length === 1 ? "" : "s"}.`;
     if (screen === "leaderboard") {
       renderLeaderboard();
     }
@@ -506,9 +526,36 @@ export function mountApp(root: HTMLElement): void {
     renderRelays();
   };
 
-  const startLevel = (levelId: string): void => {
-    level = getLevel(levelId);
-    session = new GameSession(level, CATALOGS);
+  const recordInput = (input: RunInput): void => {
+    runInputs.push(input);
+    if (rankedRun) {
+      void sendRankedInput(rankedRun, input).catch((error: unknown) => {
+        rankedNote = `Verifier rejected a move. This run is unverified. ${error instanceof Error ? error.message : ""}`.trim();
+        rankedRun = null;
+      });
+    }
+  };
+
+  const startLevel = async (levelId: string): Promise<void> => {
+    const base = getLevel(levelId);
+    rankedRun = null;
+    runInputs = [];
+    currentTick = 0;
+    tickAccumulator = 0;
+    rankedNote = "Unverified run. Ranked results need a signed-in player and a live verifier.";
+    if (signer && signerSession) {
+      const health = await probeVerifier();
+      if (health?.ok) {
+        try {
+          rankedRun = await beginRankedRun(signer, levelId);
+          rankedNote = "Ranked run. Moves are checked live and scored by replay.";
+        } catch (error) {
+          rankedNote = `Verifier unavailable. Playing unverified. ${error instanceof Error ? error.message : ""}`.trim();
+        }
+      }
+    }
+    level = rankedRun ? applySeed(base, rankedRun.seed) : base;
+    session = new GameSession(level, CATALOGS, rankedRun?.seed ?? null);
     selectedDefenseId = level.allowedDefenseIds[0] ?? "pulse";
     selectedNodeId = null;
     hintOpen = false;
@@ -566,13 +613,14 @@ export function mountApp(root: HTMLElement): void {
       </div>
       <div class="actions">
         <button type="button" class="primary" data-action="wave" ${snapshot.phase === "prep" ? "" : "disabled"}>Start wave</button>
-        <button type="button" data-action="pause" ${snapshot.phase === "combat" ? "" : "disabled"}>${snapshot.paused ? "Resume" : "Pause"}</button>
+        <button type="button" data-action="pause" ${snapshot.phase === "combat" && !rankedRun ? "" : "disabled"}>${snapshot.paused ? "Resume" : "Pause"}</button>
         <button type="button" data-action="brief">Briefing</button>
         <button type="button" data-action="retry">Retry</button>
         <button type="button" data-action="hint" ${hintEnabled ? "" : "disabled"}>${hintEnabled ? "Check hint" : "Hint locked"}</button>
       </div>
       ${hintText ? `<aside class="hint-panel"><strong>Hint</strong><p>${hintText}</p></aside>` : ""}
       <p class="message">${lastMessage}</p>
+      <p class="muted">${escapeHtml(rankedNote)}</p>
       ${
         hintEnabled
           ? `<p class="muted">Hint unlocked after a failed attempt. Open it only if you want it.</p>`
@@ -621,6 +669,23 @@ export function mountApp(root: HTMLElement): void {
       lastMessage = "Level failed. You can check the hint now, or retry without it.";
     }
     schedulePublish();
+    if (rankedRun) {
+      const finished = rankedRun;
+      rankedRun = null;
+      void finishRankedRun(finished, runInputs)
+        .then((result) => {
+          rankedNote = result.flagged
+            ? `Run flagged and kept off the leaderboard. ${result.reason ?? ""}`.trim()
+            : result.score
+              ? `Verifier accepted the replay. Ranked score ${result.score}.`
+              : "Verifier replay finished. This run did not clear the watch.";
+          renderHud();
+        })
+        .catch((error: unknown) => {
+          rankedNote = `Verifier finish failed. This run stays unverified. ${error instanceof Error ? error.message : ""}`.trim();
+          renderHud();
+        });
+    }
   };
 
   const collectFx = (snapshot: GameSnapshot, dt: number): void => {
@@ -719,8 +784,15 @@ export function mountApp(root: HTMLElement): void {
     if (!session || !level) {
       return;
     }
+    tickAccumulator += dt;
     const before = session.snapshot().phase;
-    session.tick(dt);
+    while (tickAccumulator >= TICK_DT) {
+      if (session.snapshot().phase === "combat") {
+        session.tick(TICK_DT);
+      }
+      currentTick += 1;
+      tickAccumulator -= TICK_DT;
+    }
     const snapshot = session.snapshot();
     collectFx(snapshot, dt);
     const after = snapshot.phase;
@@ -856,7 +928,7 @@ export function mountApp(root: HTMLElement): void {
       return;
     }
     if (startId) {
-      startLevel(startId);
+      void startLevel(startId);
       return;
     }
     if (action === "brief" && level) {
@@ -873,11 +945,19 @@ export function mountApp(root: HTMLElement): void {
     }
     if (action === "wave") {
       const result = session.startWave();
+      if (result.ok) {
+        recordInput({ tick: currentTick, type: "wave" });
+      }
       lastMessage = result.ok ? "Wave started." : (result.reason ?? "Could not start wave");
       renderHud();
       return;
     }
     if (action === "pause") {
+      if (rankedRun) {
+        lastMessage = "Ranked runs cannot pause.";
+        renderHud();
+        return;
+      }
       const paused = !session.snapshot().paused;
       session.setPaused(paused);
       lastMessage = paused ? "Paused." : "Resumed.";
@@ -895,6 +975,7 @@ export function mountApp(root: HTMLElement): void {
         hintOpen = !hintOpen;
         if (hintOpen) {
           hintUsedThisAttempt = true;
+          recordInput({ tick: currentTick, type: "hint" });
           progress = recordHintUsed(progress, level.id, Math.floor(Date.now() / 1000));
           persistProgress();
           schedulePublish();
@@ -918,6 +999,9 @@ export function mountApp(root: HTMLElement): void {
     }
     selectedNodeId = nodeId;
     const result = session.placeDefense(nodeId, selectedDefenseId);
+    if (result.ok) {
+      recordInput({ tick: currentTick, type: "place", nodeId, defenseId: selectedDefenseId });
+    }
     lastMessage = result.ok
       ? `Placed ${CATALOGS.defenses[selectedDefenseId]?.name ?? "defense"}.`
       : (result.reason ?? "Could not place defense");
@@ -926,7 +1010,7 @@ export function mountApp(root: HTMLElement): void {
 
   window.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !screens.briefing!.classList.contains("hidden") && level) {
-      startLevel(level.id);
+      void startLevel(level.id);
       return;
     }
     if (!session || !level) {
@@ -934,18 +1018,24 @@ export function mountApp(root: HTMLElement): void {
     }
     if (event.code === "Space") {
       event.preventDefault();
-      session.startWave();
+      const started = session.startWave();
+      if (started.ok) {
+        recordInput({ tick: currentTick, type: "wave" });
+      }
       renderHud();
     }
     if (event.key === "p" || event.key === "P") {
-      session.setPaused(!session.snapshot().paused);
-      renderHud();
+      if (!rankedRun) {
+        session.setPaused(!session.snapshot().paused);
+        renderHud();
+      }
     }
     if (event.key === "h" || event.key === "H") {
       if (hints.isEnabled(level.id)) {
         hintOpen = !hintOpen;
         if (hintOpen) {
           hintUsedThisAttempt = true;
+          recordInput({ tick: currentTick, type: "hint" });
           progress = recordHintUsed(progress, level.id, Math.floor(Date.now() / 1000));
           persistProgress();
           schedulePublish();

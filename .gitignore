@@ -6,3 +6,7 @@ coverage
 .vite
 
 *.whl
+data
+.env
+.env.*
+!.env.example

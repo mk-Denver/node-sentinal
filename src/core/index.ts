@@ -1,6 +1,10 @@
 export { GameSession } from "./session";
 export { HintBook } from "./hints";
 export { validateLevel } from "./validate";
+export { applySeed } from "./seed";
+export { replayRun } from "./replay";
+export { TICK_DT, TICK_MS } from "./tick";
+export type { RunInput } from "./inputs";
 export {
   adjacency,
   attackerPosition,

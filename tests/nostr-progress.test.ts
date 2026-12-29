@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { progressTemplate, standingTemplate } from "../src/nostr/events";
-import { compareStandings, loadLeaderboard } from "../src/nostr/leaderboard";
+import { loadLeaderboard } from "../src/nostr/leaderboard";
 import { MemoryRelay } from "../src/nostr/memory-relay";
 import { mergeProgress, recordAttempt, recordHintUsed } from "../src/nostr/progress";
 import { emptyProgress, scoreBestRun, totalsFor } from "../src/nostr/score";
@@ -167,45 +167,12 @@ describe("Nostr sync and leaderboard with a fake relay", () => {
     expect(local.levels["level-01"]?.completed).toBe(true);
   });
 
-  it("ranks the leaderboard by score and ignores hint counts", async () => {
+  it("ignores player-posted standing events", async () => {
     const relay = new MemoryRelay();
-    const low = new LocalSigner();
-    const high = new LocalSigner();
-    const lowProgress = winLevel01(false);
-    const highProgress = recordAttempt(
-      recordHintUsed(failLevel01(), "level-01", 9),
-      {
-        levelId: "level-01",
-        outcome: "won",
-        coreHp: 6,
-        coreMaxHp: 6,
-        credits: 120,
-        elapsedMs: 10_000,
-        hintUsed: true,
-      },
-      10,
-    );
-    await relay.publish(RELAYS, await low.signEvent(standingTemplate(lowProgress, 40)));
-    await relay.publish(RELAYS, await high.signEvent(standingTemplate(highProgress, 41)));
-    await relay.publish(RELAYS, await high.signEvent({
-      kind: 0,
-      created_at: 41,
-      tags: [],
-      content: JSON.stringify({ name: "High Node", picture: "https://example.com/a.png" }),
-    }));
-
-    const board = await loadLeaderboard(relay, RELAYS);
-    expect(board.rows).toHaveLength(2);
-    expect(board.rows[0]?.pubkey).toBe(high.pubkey);
-    expect(board.rows[0]?.profile.name).toBe("High Node");
-    expect(board.rows[0]?.standing.hintsUsed).toBe(1);
-    expect(board.rows[1]?.standing.hintsUsed).toBe(0);
-    expect(
-      compareStandings(
-        { pubkey: high.pubkey, standing: board.rows[0]!.standing },
-        { pubkey: low.pubkey, standing: board.rows[1]!.standing },
-      ),
-    ).toBeLessThan(0);
+    const player = new LocalSigner();
+    await relay.publish(RELAYS, await player.signEvent(standingTemplate(winLevel01(false), 40)));
+    const board = await loadLeaderboard(relay, RELAYS, [player.pubkey]);
+    expect(board.rows).toHaveLength(0);
   });
 
   it("drops standing events with impossible scores", async () => {

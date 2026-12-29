@@ -1,5 +1,5 @@
 import { PROGRESS_D_TAG, PROGRESS_KIND } from "./constants";
-import { progressTemplate, standingTemplate } from "./events";
+import { progressTemplate } from "./events";
 import { mergeProgress } from "./progress";
 import { parseProgressEvent } from "./schema";
 import type { EventSigner, PlayerProgress, RelayClient } from "./types";
@@ -52,11 +52,9 @@ export async function publishProgress(
   const errors: string[] = [];
   try {
     const progressEvent = await signer.signEvent(progressTemplate(progress, createdAt));
-    const standingEvent = await signer.signEvent(standingTemplate(progress, createdAt));
     const progressPub = await client.publish(relays, progressEvent);
-    const standingPub = await client.publish(relays, standingEvent);
-    errors.push(...progressPub.errors, ...standingPub.errors);
-    const published = progressPub.accepted > 0 || standingPub.accepted > 0;
+    errors.push(...progressPub.errors);
+    const published = progressPub.accepted > 0;
     if (!published && relays.length > 0) {
       errors.push("No relay accepted the signed progress");
     }

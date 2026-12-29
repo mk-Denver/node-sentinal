@@ -88,6 +88,8 @@ export interface LeaderboardRow {
   eventId: string;
 }
 
+export type { VerifiedResult } from "./verified";
+
 export interface AttemptResult {
   levelId: string;
   outcome: "won" | "lost";
