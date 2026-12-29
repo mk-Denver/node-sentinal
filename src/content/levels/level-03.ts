@@ -3,10 +3,38 @@ import type { LevelDef } from "../../core/types";
 export const level03: LevelDef = {
   id: "level-03",
   index: 3,
-  name: "Fast Lane",
-  summary: "Sprinters on a longer bent path.",
-  objective: "Stop Sprinters on a longer path.",
-  hint: "Sprinters outrun a lone turret. Put a Slow Beacon on the first bend so later shots can land.",
+  name: "Hidden Block",
+  summary: "Fast race transactions on a longer bent path.",
+  objective: "Stop Race Tx units on a longer path before they reach the ledger.",
+  hint: "Race Tx units outrun a lone Signature Check. Put a Confirm Delay on the first bend so later shots can land.",
+  briefing: {
+    attackName: "Finney attack",
+    occurrence: "described-risk",
+    occurrenceNote:
+      "Hal Finney described this variant on Bitcointalk on 13 February 2011. It is a documented risk for unconfirmed acceptance. This briefing does not treat it as a confirmed large-scale incident on Bitcoin.",
+    history:
+      "In the Bitcointalk thread “Best practice for fast transaction acceptance,” Finney described a miner who finds a block, withholds it, pays a merchant with the same coins, and later releases the withheld block so the merchant’s unconfirmed payment is displaced. The scenario assumes the merchant released goods before confirmation. It is a design discussion from 2011, not a published measurement of widespread Finney fraud on the live network.",
+    mitigation:
+      "Requiring at least one confirmation before releasing goods closes the unconfirmed window Finney described. Waiting longer raises the cost of any later reorganization. Fast checkout policies remain a merchant risk choice, not a change to Bitcoin consensus.",
+    sources: [
+      {
+        title: "Best practice for fast transaction acceptance — Hal Finney’s 13 February 2011 comment",
+        url: "https://bitcointalk.org/index.php?topic=3441.msg48384",
+        publisher: "Bitcointalk",
+      },
+      {
+        title: "Bitcoin: A Peer-to-Peer Electronic Cash System",
+        url: "https://bitcoin.org/bitcoin.pdf",
+        publisher: "Satoshi Nakamoto, 2008",
+      },
+      {
+        title: "Block Chain — Bitcoin Developer Guide",
+        url: "https://developer.bitcoin.org/devguide/block_chain.html",
+        publisher: "Bitcoin.org developer documentation",
+      },
+    ],
+    diagram: "finney",
+  },
   difficulty: "easy",
   startingCredits: 170,
   coreHp: 10,
@@ -50,6 +78,6 @@ export const level03: LevelDef = {
       ],
     },
   ],
-  winCondition: "Clear both waves with core HP above 0.",
-  lossCondition: "Core HP reaches 0.",
+  winCondition: "Clear both waves with ledger integrity above 0.",
+  lossCondition: "Ledger integrity reaches 0.",
 };

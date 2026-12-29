@@ -3,10 +3,48 @@ import type { LevelDef } from "../../core/types";
 export const level10: LevelDef = {
   id: "level-10",
   index: 10,
-  name: "Core Siege",
-  summary: "Every attacker type across a full mesh.",
-  objective: "Survive the mixed finale.",
-  hint: "Save some credits for the last two waves. The Shielded units and Brutes arrive after the swarm.",
+  name: "Invalid Ledger",
+  summary: "Every threat type across a full mesh aimed at consensus.",
+  objective: "Survive the mixed finale and keep invalid history off the ledger.",
+  hint: "Save some credits for the last two waves. The Masked Miners and Heavy Blocks arrive after the swarm.",
+  briefing: {
+    attackName: "Inflation and invalid-block bugs",
+    occurrence: "observed-on-bitcoin",
+    occurrenceNote:
+      "On 15 August 2010, block 74638 contained a transaction that created a huge overflowed output (CVE-2010-5139). That incident happened on Bitcoin and was patched. A later bug, CVE-2018-17144, was a patched Bitcoin Core vulnerability; the 20 September 2018 disclosure said developers were unaware of any attempt to exploit it.",
+    history:
+      "Bitcointalk’s 15 August 2010 thread “Strange block 74638” recorded a block whose transaction outputs overflowed the value check, creating far more bitcoin than the inputs allowed. CVE-2010-5139 describes an integer overflow in wxBitcoin and bitcoind before 0.3.11 that let a crafted transaction bypass intended economic limits. The network abandoned the invalid chain after a patched client rejected the overflow. In 2018, Bitcoin Core disclosed CVE-2018-17144: a missed duplicate-input check that could crash nodes and, in some versions, allow inflation. Fixes shipped in 0.16.3 and related releases. Core’s disclosure said more than half of hashrate had upgraded and that no exploitation was known at that time.",
+    mitigation:
+      "Full nodes must enforce consensus, including value and duplicate-input checks, and operators should upgrade when a consensus bug is patched. An invalid block is not made valid by hashrate; honest nodes reject it. After the 2010 fix, the overflow coins did not remain on the chain accepted by upgraded nodes.",
+    sources: [
+      {
+        title: "Strange block 74638",
+        url: "https://bitcointalk.org/index.php?topic=822.0",
+        publisher: "Bitcointalk, 15 August 2010",
+      },
+      {
+        title: "CVE-2010-5139",
+        url: "https://www.cve.org/CVERecord?id=CVE-2010-5139",
+        publisher: "CVE / MITRE",
+      },
+      {
+        title: "Disclosure of CVE-2018-17144",
+        url: "https://bitcoincore.org/en/2018/09/20/notice/",
+        publisher: "Bitcoin Core, 20 September 2018",
+      },
+      {
+        title: "Bitcoin Core 0.16.3 Released",
+        url: "https://bitcoincore.org/en/2018/09/18/release-0.16.3/",
+        publisher: "Bitcoin Core, 18 September 2018",
+      },
+      {
+        title: "Security Advisories",
+        url: "https://bitcoincore.org/en/security-advisories/",
+        publisher: "Bitcoin Core",
+      },
+    ],
+    diagram: "inflation",
+  },
   difficulty: "finale",
   startingCredits: 280,
   coreHp: 12,
@@ -126,6 +164,6 @@ export const level10: LevelDef = {
       ],
     },
   ],
-  winCondition: "Clear five waves with core HP above 0.",
-  lossCondition: "Core HP reaches 0.",
+  winCondition: "Clear five waves with ledger integrity above 0.",
+  lossCondition: "Ledger integrity reaches 0.",
 };

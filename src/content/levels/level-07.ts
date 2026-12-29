@@ -3,10 +3,38 @@ import type { LevelDef } from "../../core/types";
 export const level07: LevelDef = {
   id: "level-07",
   index: 7,
-  name: "Thin Budget",
-  summary: "Three paths share one choke, and credits are tight.",
+  name: "Withheld Work",
+  summary: "Three miner paths share one choke, and credits are tight.",
   objective: "Win with too few credits to cover every node.",
-  hint: "You cannot buy a turret for every node. Spend on the choke where the three paths meet.",
+  hint: "You cannot buy a defense for every node. Spend on the choke where the three paths meet.",
+  briefing: {
+    attackName: "Selfish mining",
+    occurrence: "theoretical",
+    occurrenceNote:
+      "Selfish mining is a published incentive analysis, named in Eyal and Sirer’s 2013 paper. Bitcoin Optech notes the idea was discussed earlier and that there is no known practical protocol fix beyond keeping any cartel from reaching a large hashrate share. This briefing does not claim a confirmed intentional selfish-mining campaign that captured Bitcoin.",
+    history:
+      "“Majority is not Enough: Bitcoin Mining is Vulnerable” (arXiv, November 2013) argued that a colluding minority can withhold newly found blocks and later publish them to orphan honest work, earning more than its fair share under the paper’s model. Optech summarizes the later teaching form: around one-third of hashrate is the often-cited threshold in the fewest-assumption analysis, and a lasting majority can censor. Optech also notes possible accidental effects in 2015 when mining was concentrated and block relay across some paths was slow.",
+    mitigation:
+      "The practical defense is decentralized hashrate and fast, reliable block relay so honest miners see new tips quickly. Compact block relay and related propagation work were motivated in part by these latency and incentive problems. Node operators cannot “patch away” selfish mining; they can refuse invalid blocks and follow the most-work valid chain.",
+    sources: [
+      {
+        title: "Majority is not Enough: Bitcoin Mining is Vulnerable",
+        url: "https://arxiv.org/abs/1311.0243",
+        publisher: "Ittay Eyal and Emin Gün Sirer, 2013",
+      },
+      {
+        title: "Selfish mining",
+        url: "https://bitcoinops.org/en/topics/selfish-mining/",
+        publisher: "Bitcoin Optech",
+      },
+      {
+        title: "Bitcoin: A Peer-to-Peer Electronic Cash System",
+        url: "https://bitcoin.org/bitcoin.pdf",
+        publisher: "Satoshi Nakamoto, 2008",
+      },
+    ],
+    diagram: "selfish-mining",
+  },
   difficulty: "hard",
   startingCredits: 180,
   coreHp: 10,
@@ -93,6 +121,6 @@ export const level07: LevelDef = {
       ],
     },
   ],
-  winCondition: "Clear three waves with core HP above 0.",
-  lossCondition: "Core HP reaches 0.",
+  winCondition: "Clear three waves with ledger integrity above 0.",
+  lossCondition: "Ledger integrity reaches 0.",
 };

@@ -1,6 +1,25 @@
 export type NodeKind = "entry" | "relay" | "core";
 export type Phase = "prep" | "combat" | "won" | "lost";
 export type Difficulty = "tutorial" | "easy" | "medium" | "hard" | "finale";
+export type BriefingDiagramId =
+  | "double-spend"
+  | "race"
+  | "finney"
+  | "malleability"
+  | "sybil"
+  | "eclipse"
+  | "selfish-mining"
+  | "majority"
+  | "routing"
+  | "inflation";
+export type BriefingOccurrence =
+  | "foundational"
+  | "observed-on-bitcoin"
+  | "described-risk"
+  | "research"
+  | "theoretical"
+  | "concentration-risk"
+  | "patched-vulnerability";
 
 export interface Vec2 {
   x: number;
@@ -53,6 +72,22 @@ export interface WaveDef {
   spawns: WaveSpawn[];
 }
 
+export interface BriefingSource {
+  title: string;
+  url: string;
+  publisher: string;
+}
+
+export interface LevelBriefing {
+  attackName: string;
+  occurrence: BriefingOccurrence;
+  occurrenceNote: string;
+  history: string;
+  mitigation: string;
+  sources: BriefingSource[];
+  diagram: BriefingDiagramId;
+}
+
 export interface LevelDef {
   id: string;
   index: number;
@@ -60,6 +95,7 @@ export interface LevelDef {
   summary: string;
   objective: string;
   hint: string;
+  briefing: LevelBriefing;
   difficulty: Difficulty;
   startingCredits: number;
   coreHp: number;

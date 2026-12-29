@@ -12,9 +12,13 @@ export {
 export type {
   ActionResult,
   AttackerType,
+  BriefingDiagramId,
+  BriefingOccurrence,
+  BriefingSource,
   Catalogs,
   DefenseType,
   GameSnapshot,
+  LevelBriefing,
   LevelDef,
   LevelEdge,
   LevelNode,

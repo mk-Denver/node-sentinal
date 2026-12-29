@@ -3,10 +3,38 @@ import type { LevelDef } from "../../core/types";
 export const level08: LevelDef = {
   id: "level-08",
   index: 8,
-  name: "Shield Line",
-  summary: "Shielded units take reduced damage.",
-  objective: "Handle Shielded units that take reduced damage.",
-  hint: "Shielded units take reduced damage. Slow them first, then focus Heavy Cannon fire.",
+  name: "Majority Hash",
+  summary: "Masked miners take reduced damage on a long lane.",
+  objective: "Handle Masked Miners that take reduced damage.",
+  hint: "Masked Miners take reduced damage. Slow them first, then focus Hash Watch fire.",
+  briefing: {
+    attackName: "51% attack",
+    occurrence: "concentration-risk",
+    occurrenceNote:
+      "A successful majority-hashrate rewrite of Bitcoin’s chain has not been observed. In June 2014 the GHash.io pool publicly addressed community concern as its share approached the 51% scenario and stated it would not carry out such an attack. The white paper’s security argument still assumes honest nodes control more CPU power than any cooperating attacker.",
+    history:
+      "Nakamoto’s white paper says the system is secure while honest nodes collectively control more CPU power than any cooperating group of attackers, because rewriting history requires redoing proof of work. The developer guide likewise notes that only a majority of hashing power could reliably revise transaction history, while even less than half can still have a chance against a small number of confirmations. In 2014, GHash.io’s growth made pool concentration a public operational concern. The pool’s 16 June 2014 statement said it would never participate in a 51% attack or double spend against Bitcoin. That episode was a concentration scare, not a successful rewrite of Bitcoin.",
+    mitigation:
+      "More confirmations raise the work needed to replace a payment, though a lasting majority could still outpace the honest chain. The durable defenses are widely distributed hashrate, independent full-node validation, and the economic cost of attacking a system the attacker would also devalue. Users with large payments wait for more confirmations.",
+    sources: [
+      {
+        title: "Bitcoin: A Peer-to-Peer Electronic Cash System",
+        url: "https://bitcoin.org/bitcoin.pdf",
+        publisher: "Satoshi Nakamoto, 2008",
+      },
+      {
+        title: "Block Chain — Bitcoin Developer Guide",
+        url: "https://developer.bitcoin.org/devguide/block_chain.html",
+        publisher: "Bitcoin.org developer documentation",
+      },
+      {
+        title: "GHash.IO is open for discussion (16 June 2014)",
+        url: "https://pressat.co.uk/releases/ghashio-is-open-for-discussion-93ee9eeb66b80e94bbe31705d451780e/",
+        publisher: "GHash.IO press statement",
+      },
+    ],
+    diagram: "majority",
+  },
   difficulty: "hard",
   startingCredits: 240,
   coreHp: 12,
@@ -84,6 +112,6 @@ export const level08: LevelDef = {
       ],
     },
   ],
-  winCondition: "Clear three waves with core HP above 0.",
-  lossCondition: "Core HP reaches 0.",
+  winCondition: "Clear three waves with ledger integrity above 0.",
+  lossCondition: "Ledger integrity reaches 0.",
 };
